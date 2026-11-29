@@ -61,4 +61,37 @@ public sealed class ConsoleRegistryListingTests(WebApplicationFactory<Program> f
 
         Assert.Equal("korean", json.GetProperty("id").GetString());
     }
+
+    public static TheoryData<string> SystemAliasesOfEveryDomain()
+    {
+        IAliasRegistry[] registries =
+        [
+            LMSupply.Embedder.LocalEmbedder.Registry, LMSupply.Reranker.LocalReranker.Registry,
+            LMSupply.Generator.LocalGenerator.Registry, LMSupply.Transcriber.LocalTranscriber.Registry,
+            LMSupply.Captioner.LocalCaptioner.Registry, LMSupply.Segmenter.LocalSegmenter.Registry,
+            LMSupply.Detector.LocalDetector.Registry,
+        ];
+        var data = new TheoryData<string>();
+        foreach (var name in registries.SelectMany(r => r.GetAliases())
+                     .Where(a => a.Kind == AliasKind.System && a.Name != "auto")
+                     .Select(a => a.Name).Distinct(StringComparer.OrdinalIgnoreCase))
+            data.Add(name);
+        return data;
+    }
+
+    /// <summary>
+    /// A model several aliases stand for is listed once, under its first alias; every alias still finds it, the way the
+    /// loader resolves every alias.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SystemAliasesOfEveryDomain))]
+    public async Task EverySystemAlias_IsFound(string alias)
+    {
+        using var client = factory.CreateClient();
+        var response = await client.GetAsync($"/v1/models/{alias}", TestContext.Current.CancellationToken);
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(alias, json.GetProperty("id").GetString(), ignoreCase: true);
+    }
 }

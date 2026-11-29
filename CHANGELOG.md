@@ -11,6 +11,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 - **Every domain's model catalog is one ladder of five rungs — `entry`, `basic`, `balanced`, `advanced`, `frontier` (`ModelTier`) — and a rung's name is an alias of its model in every registry** (`LocalEmbedder.LoadAsync("entry")`, `"gguf:balanced"`, `LocalTranscriber.LoadAsync("frontier")`). The rungs are ordered by capability and cost; a domain holds only the rungs it has a distinct model for, and an absent rung is `ModelNotFoundException` naming the rungs that exist, never a neighbour. `registry.GetTiers()` lists the occupied rungs (`GgufModelRegistry.GetTiers()` for the GGUF catalog), `ResolveTier(tier, TierFallback.None | Lower | Higher)` / `TryResolveTier` resolve one — a caller that wants the nearest rung says so. A model off the ladder (a voice, a language variant, a preset, a model kept by name) has `Tier == null`. `IModelInfoBase.Tier` is new; the rung alias names no model family or generation, so it keeps working when the catalog moves to a newer model, and what a rung loads is announced here, as before.
 - **`TextGeneratorBuilder.WithModel(ModelTier)`** takes the ONNX catalog's model for a rung (`Entry`, `Advanced`).
 
+### Fixed
+
+- **`GET /v1/models/{model}` answers every alias of a model, not only the first.** The registries list a model once, under its first alias, and the endpoint searched only that list, so the second alias of a model (`basic` of the embedder, `florence-2-base` of the captioner, `multilingual-e5-small`) was answered `404 model_not_found` while the loader accepted it. The endpoint now also resolves the name as a system alias of each domain and answers under the alias that was asked for.
+
 ### Changed
 
 - **Breaking: the size adjectives `fast`, `quality`, `large` and `xlarge` are no longer aliases; the rungs replace them, and no model changes.** Every renamed alias loads the model its old name loaded (checked alias by alias before and after). A retired name loads nothing and its "model not found" error says what replaced it (those messages are removed in 0.150.0, `COMPAT`).
