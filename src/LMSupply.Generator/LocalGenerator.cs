@@ -29,7 +29,7 @@ public static class LocalGenerator
     /// <list type="bullet">
     ///   <item><c>"default"</c> / <c>"auto"</c> — hardware-aware selection (see remarks).</item>
     ///   <item>A GGUF alias (<c>"gguf:gemma4-e4b"</c>, <c>"gguf:gemma4-e2b"</c>, <c>"gguf:gemma4-26b-a4b"</c>, <c>"gguf:auto"</c>, etc.).</item>
-    ///   <item>An ONNX alias (<c>"phi-4-mini"</c>, <c>"fast"</c>, <c>"quality"</c>, <c>"phi-3.5-mini"</c>).</item>
+    ///   <item>An ONNX alias (<c>"phi-4-mini"</c>, <c>"entry"</c>, <c>"advanced"</c>, <c>"phi-3.5-mini"</c>).</item>
     ///   <item>A HuggingFace repo ID (e.g., <c>"microsoft/Phi-4-mini-instruct-onnx"</c>).</item>
     ///   <item>A local file path (GGUF) or directory (ONNX).</item>
     /// </list>

@@ -80,7 +80,7 @@ public class VramAwareSelectionIntegrationTests
 
         var model = GgufModelRegistry.GetAutoModel(gpu);
         model.Should().NotBeNull();
-        // With ~18.7GB available, should select gguf:large (19GB) or gguf:quality (7GB)
+        // With ~18.7GB available, auto picks a model of at least 12B parameters
         model.ParameterCount.Should().BeGreaterThanOrEqualTo(12_000_000_000);
     }
 

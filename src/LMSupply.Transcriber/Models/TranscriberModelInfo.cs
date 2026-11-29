@@ -14,7 +14,7 @@ public sealed class TranscriberModelInfo : IModelInfoBase, IModelMemoryInfo
     public required string Id { get; init; }
 
     /// <summary>
-    /// Gets or sets the model alias name (e.g., "default", "fast").
+    /// Gets or sets the model alias name (e.g., "default", "entry").
     /// </summary>
     public required string AliasName { get; init; }
 

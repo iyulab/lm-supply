@@ -13,7 +13,7 @@ public sealed record RerankerModelInfo : IModelInfoBase, IModelMemoryInfo
     public required string Id { get; init; }
 
     /// <summary>
-    /// Gets the short alias name for the model (e.g., "default", "quality").
+    /// Gets the short alias name for the model (e.g., "default", "balanced").
     /// </summary>
     public required string AliasName { get; init; }
 

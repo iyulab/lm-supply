@@ -13,7 +13,7 @@ public sealed record EmbedderModelInfo : IModelInfoBase, IModelMemoryInfo
     public required string RepoId { get; init; }
 
     /// <summary>
-    /// Gets the user-friendly alias name for this model (e.g., "default", "fast").
+    /// Gets the user-friendly alias name for this model (e.g., "default", "entry").
     /// Set internally by the registry when resolving.
     /// </summary>
     public string AliasName { get; init; } = string.Empty;

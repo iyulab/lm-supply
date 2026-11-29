@@ -726,7 +726,7 @@ public static class GgufModelRegistry
     /// <summary>
     /// Checks if a string is a known GGUF alias.
     /// Only matches "gguf:"-prefixed aliases (e.g., "gguf:gemma4-e4b", "gguf:gemma4-e2b", "gguf:auto").
-    /// Plain aliases like "default" or "fast" are reserved for ONNX models.
+    /// Plain aliases like "default" or "entry" are reserved for ONNX models.
     /// </summary>
     public static bool IsAlias(string value)
     {

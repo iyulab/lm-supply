@@ -207,7 +207,7 @@ public abstract class ModelRegistryBase<TModelInfo> : IModelRegistry<TModelInfo>
         if (string.IsNullOrWhiteSpace(modelIdOrAlias))
             return false;
 
-        // Strip variant qualifier if present (e.g., "large:fp16" → "large")
+        // Strip variant qualifier if present (e.g., "frontier:fp16" → "frontier")
         // Qualifier is handled by the loading layer via LMSupplyOptionsBase.SplitQualifier
         var (baseId, _) = LMSupplyOptionsBase.SplitQualifier(modelIdOrAlias);
 

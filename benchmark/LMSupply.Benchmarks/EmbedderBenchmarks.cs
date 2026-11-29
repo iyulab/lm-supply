@@ -20,7 +20,7 @@ public class EmbedderBenchmarks
     /// <summary>
     /// Model alias to benchmark.
     /// </summary>
-    [Params("fast", "default")]
+    [Params("entry", "default")]
     public string ModelAlias { get; set; } = "default";
 
     /// <summary>

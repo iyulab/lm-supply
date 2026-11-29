@@ -9,7 +9,7 @@ public sealed class TranscriberOptions : LMSupplyOptionsBase
     /// Gets or sets the model identifier.
     /// <para>Supports:</para>
     /// <list type="bullet">
-    /// <item>Preset aliases: "default", "fast", "quality", "large"</item>
+    /// <item>Preset aliases: "default", "entry", "basic", "balanced", "advanced", "frontier"</item>
     /// <item>HuggingFace model IDs: "openai/whisper-base"</item>
     /// <item>Local file paths: "/path/to/model.onnx"</item>
     /// </list>

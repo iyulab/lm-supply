@@ -12,9 +12,9 @@ namespace LMSupply.Embedder.Utils;
 internal static class DefaultModels
 {
     // ===== Alias models =====
-    // 'default' and 'quality' both resolve to BGE-M3 (100+ languages, 8K context, ONNX official).
-    // For lightweight multilingual use 'fast' (multilingual-e5-small).
-    // For high-dimensional dense retrieval use 'large' (multilingual-e5-large).
+    // 'default' and 'basic' both resolve to BGE-M3 (100+ languages, 8K context, ONNX official).
+    // For lightweight multilingual use 'entry' (multilingual-e5-small).
+    // For high-dimensional dense retrieval use 'multilingual-e5-large' (no rung holds it).
     // For English-only workloads use 'nomic-embed-text-v1.5' (Matryoshka, fast).
 
     /// <summary>
@@ -38,7 +38,7 @@ internal static class DefaultModels
     };
 
     /// <summary>
-    /// Fast: multilingual-e5-small, 118M params, 100+ languages, lightweight.
+    /// Entry: multilingual-e5-small, 118M params, 100+ languages, lightweight.
     /// </summary>
     public static EmbedderModelInfo MultilingualE5SmallAlias { get; } = new()
     {

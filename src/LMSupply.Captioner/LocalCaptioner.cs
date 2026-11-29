@@ -27,8 +27,8 @@ public static class LocalCaptioner
     /// Loads a captioning model by name or path.
     /// </summary>
     /// <param name="modelIdOrPath">
-    /// Either a model ID (e.g., "default", "quality") for auto-download, a HuggingFace repository id,
-    /// or a local path to a model directory. A <c>:variant</c> qualifier (e.g. <c>"quality:fp16"</c>) picks the
+    /// Either a model ID (e.g., "default", "basic") for auto-download, a HuggingFace repository id,
+    /// or a local path to a model directory. A <c>:variant</c> qualifier (e.g. <c>"basic:fp16"</c>) picks the
     /// quantized files of a model published in several (see <see cref="CaptionerModelInfo.HasQuantizationVariants"/>).
     /// </param>
     /// <param name="options">
@@ -363,7 +363,7 @@ public static class LocalCaptioner
 
     /// <summary>
     /// Gets all registered model information, deduplicated by model id — aliases that point at the
-    /// same model (e.g. "default" and "fast") contribute one entry. Use <see cref="GetAvailableModels"/>
+    /// same model (e.g. "default" and "basic") contribute one entry. Use <see cref="GetAvailableModels"/>
     /// for the alias names themselves.
     /// </summary>
     public static IEnumerable<CaptionerModelInfo> GetAllModels() =>

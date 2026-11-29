@@ -26,7 +26,7 @@ public interface IModelInfoBase
     string CatalogKey => Id;
 
     /// <summary>
-    /// Gets the user-friendly alias name for this model (e.g., "default", "fast", "quality").
+    /// Gets the user-friendly alias name for this model (e.g., "default", "entry", "balanced").
     /// </summary>
     string AliasName { get; }
 
@@ -63,7 +63,7 @@ public record AliasInfo(string Name, string TargetModelId, AliasKind Kind);
 /// </summary>
 public enum AliasKind
 {
-    /// <summary>Built-in alias defined by the package (e.g., "default", "fast").</summary>
+    /// <summary>Built-in alias defined by the package (e.g., "default", "entry").</summary>
     System,
     /// <summary>User-registered alias.</summary>
     User

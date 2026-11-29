@@ -34,7 +34,7 @@ public sealed record GeneratorModelEntry : IModelInfoBase, IModelMemoryInfo
 
     /// <summary>
     /// Gets the alias name for this model.
-    /// Set by the registry for system aliases (e.g., "default", "fast").
+    /// Set by the registry for system aliases (e.g., "default", "entry").
     /// Defaults to ModelId if not explicitly set.
     /// </summary>
     public string AliasName { get; init; } = null!;

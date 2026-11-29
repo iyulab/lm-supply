@@ -29,7 +29,7 @@ public class ProviderBenchmarks
         Console.WriteLine("[Setup] Loading CPU model...");
         var cpuOptions = new TranscriberOptions
         {
-            ModelId = "fast",
+            ModelId = "entry",
             Provider = ExecutionProvider.Cpu
         };
         _cpuModel = await LocalTranscriber.LoadAsync(cpuOptions);
@@ -41,7 +41,7 @@ public class ProviderBenchmarks
         Console.WriteLine("[Setup] Loading GPU/Auto model...");
         var gpuOptions = new TranscriberOptions
         {
-            ModelId = "fast",
+            ModelId = "entry",
             Provider = ExecutionProvider.Auto
         };
         _gpuModel = await LocalTranscriber.LoadAsync(gpuOptions);
