@@ -6,6 +6,9 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Changed
+- **`Microsoft.Extensions.AI.Abstractions` is taken at 11.0.0 (was 10.11.0)**, so the floor of `LMSupply.Generator`, `LMSupply.Embedder` and `LMSupply.Transcriber` rises with it. The public surface of the abstractions did not change between the two versions. Version 11.0.0 needs the 11.x line of the `Microsoft.Extensions.*` packages beside it: a project that restores these packages together with 10.x `Microsoft.Extensions.*` packages must move them in one change. The console host's embedded-file provider and the SourceLink build tool move to the 11 line too (no effect on package consumers).
+
 ## [0.144.0] - 2026-11-29
 
 ### Added
