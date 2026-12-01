@@ -195,7 +195,7 @@ public static class GgufModelRegistry
         // auto-selection pool: entry/basic/balanced/advanced (qwen3.6-35b-a3b-q4_k_m excluded)
         // ============================================================
 
-        // Fast: Qwen3.5-2B Q4_K_M — ~1.5GB model, ~2.25GB VRAM@4K, thinking OFF by default
+        // Entry: Qwen3.5-2B Q4_K_M — ~1.5GB model, ~2.25GB VRAM@4K, thinking OFF by default
         ["gguf:entry"] = new GgufModelInfo
         {
             Tier = ModelTier.Entry,
@@ -212,7 +212,7 @@ public static class GgufModelRegistry
             LicenseName = "Apache 2.0",
         },
 
-        // Default: Qwen3.5-4B Q4_K_M — ~3.0GB model, ~4.25GB VRAM@4K; thinking ON by default
+        // Basic: Qwen3.5-4B Q4_K_M — ~3.0GB model, ~4.25GB VRAM@4K; thinking ON by default
         // Use FilterReasoningTokens=true if <think> blocks should not appear in output.
         ["gguf:basic"] = new GgufModelInfo
         {
@@ -250,7 +250,7 @@ public static class GgufModelRegistry
             LicenseName = "Apache 2.0",
         },
 
-        // Quality: Qwen3.6-35B-A3B IQ4_XS — MoE 35B total / 3B active; ~17.7GB model, ~19GB VRAM@4K
+        // Advanced: Qwen3.6-35B-A3B IQ4_XS — MoE 35B total / 3B active; ~17.7GB model, ~19GB VRAM@4K
         // Thinking ON by default; use FilterReasoningTokens=true to suppress <think> blocks.
         ["gguf:advanced"] = new GgufModelInfo
         {
