@@ -98,7 +98,7 @@ public static class LocalReranker
     /// Loads a reranker model by name or path.
     /// </summary>
     /// <param name="modelIdOrPath">
-    /// Either a model alias (e.g., "default", "quality", "fast", or "multilingual-fast" for the GGUF route),
+    /// Either a model alias (e.g., "default", "entry", "balanced", or "multilingual-fast" for the GGUF route),
     /// a HuggingFace model ID (e.g., "cross-encoder/ms-marco-MiniLM-L-6-v2"),
     /// a local path to an ONNX model file,
     /// or a GGUF model (prefix with "gguf:" or use repo ending in "-GGUF").
@@ -208,7 +208,7 @@ public static class LocalReranker
 
         // `auto` on a Medium host: the GGUF build of the multilingual model when a llama-server binary is
         // already cached (a fifth of the download, a fraction of the CPU latency, every language); the
-        // ONNX `quality` model otherwise, so `auto` never fetches a server binary on its own.
+        // ONNX `balanced` model otherwise, so `auto` never fetches a server binary on its own.
         if (string.Equals(target, "auto", StringComparison.OrdinalIgnoreCase))
         {
             var rewritten = ResolveAutoAlias(HardwareProfile.Current.Tier, LlamaServerDownloader.IsAnyServerCached());
@@ -231,7 +231,7 @@ public static class LocalReranker
     /// <summary>
     /// What <c>auto</c> stands for on a hardware tier before the registry maps it to an ONNX model:
     /// on <see cref="PerformanceTier.Medium"/> with a llama-server binary already cached it is
-    /// <c>multilingual-fast</c> (the GGUF route — the ONNX choice for that tier, <c>quality</c>, is
+    /// <c>multilingual-fast</c> (the GGUF route — the ONNX choice for that tier, <c>balanced</c>, is
     /// trained on English and Chinese only and on a Korean corpus ranks worse than no reranking);
     /// everywhere else it stays <c>auto</c>, which <see cref="RerankerModelRegistry.ForTier"/> maps.
     /// The server binary is a precondition, not a consequence: <c>auto</c> never downloads one.

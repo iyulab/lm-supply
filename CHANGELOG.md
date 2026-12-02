@@ -6,6 +6,43 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **Every domain's model catalog is one ladder of five rungs — `entry`, `basic`, `balanced`, `advanced`, `frontier` (`ModelTier`) — and a rung's name is an alias of its model in every registry** (`LocalEmbedder.LoadAsync("entry")`, `"gguf:balanced"`, `LocalTranscriber.LoadAsync("frontier")`). The rungs are ordered by capability and cost; a domain holds only the rungs it has a distinct model for, and an absent rung is `ModelNotFoundException` naming the rungs that exist, never a neighbour. `registry.GetTiers()` lists the occupied rungs (`GgufModelRegistry.GetTiers()` for the GGUF catalog), `ResolveTier(tier, TierFallback.None | Lower | Higher)` / `TryResolveTier` resolve one — a caller that wants the nearest rung says so. A model off the ladder (a voice, a language variant, a preset, a model kept by name) has `Tier == null`. `IModelInfoBase.Tier` is new; the rung alias names no model family or generation, so it keeps working when the catalog moves to a newer model, and what a rung loads is announced here, as before.
+- **`TextGeneratorBuilder.WithModel(ModelTier)`** takes the ONNX catalog's model for a rung (`Entry`, `Advanced`).
+
+### Fixed
+
+- **`GET /v1/models/{model}` answers every alias of a model, not only the first.** The registries list a model once, under its first alias, and the endpoint searched only that list, so the second alias of a model (`basic` of the embedder, `florence-2-base` of the captioner, `multilingual-e5-small`) was answered `404 model_not_found` while the loader accepted it. The endpoint now also resolves the name as a system alias of each domain and answers under the alias that was asked for.
+
+### Changed
+
+- **Breaking: the size adjectives `fast`, `quality`, `large` and `xlarge` are no longer aliases; the rungs replace them, and no model changes.** Every renamed alias loads the model its old name loaded (checked alias by alias before and after). A retired name loads nothing and its "model not found" error says what replaced it (those messages are removed in 0.150.0, `COMPAT`).
+  - Generator (GGUF): `gguf:qwen3-fast → gguf:entry`, `gguf:qwen3-default → gguf:basic`, `gguf:qwen3-balanced → gguf:balanced`, `gguf:qwen3-quality → gguf:advanced`, `gguf:xlarge → gguf:frontier`; the rung alias carries no model family, so it keeps its name when a newer model takes the rung. `gguf:qwen3-large` (the Q4_K_M build of the `advanced` model, off the ladder) is `gguf:qwen3.6-35b-a3b-q4_k_m`. The Gemma 4 aliases are named for their models: `gguf:gemma4-fast → gguf:gemma4-e2b`, `-default → gguf:gemma4-e4b`, `-balanced → gguf:gemma4-e4b-q8_0`, `-quality → gguf:gemma4-26b-a4b`, `-large → gguf:gemma4-31b`. `ModelTier` moved to the `LMSupply` namespace: `Fast → Entry`, `Default → Basic`, `Balanced`, `Quality → Advanced`, `ExtraLarge → Frontier`.
+  - Generator (ONNX): `fast → entry`, `quality → advanced` (also `phi-4`).
+  - Embedder: `fast → entry`; `quality` named the same model as `default` and is gone (use `basic` or `default`); `large` (multilingual-e5-large) is `multilingual-e5-large`, which no rung holds.
+  - Reranker, Transcriber: `fast → entry`, `quality → balanced`, `large → advanced` (Transcriber: `large → frontier`, the Whisper large-v3 model; `turbo` is also `advanced`).
+  - Detector: `fast → rt-detr-v2-r34` (the same ResNet-34 model, which holds no rung; the detector has no `entry`), `quality → balanced`, `large → advanced`, `xlarge → frontier`.
+  - Segmenter: `fast → entry`, `quality → balanced`; `large` named the same model as `default` and is gone (use `basic`).
+  - Captioner: `fast → entry`; `quality` named the same model as `default` (use `basic`, or `florence-2-base`). OCR detection: `fast → entry`.
+  - Synthesizer: `fast` and `quality` were two voices, not sizes: `fast → ryan`, `quality → amy`. The ImageGenerator keeps `fast` and `quality`: they are step-count presets of one model, not rungs.
+  - `default` is not a rung; it is the model each domain recommends, and wherever a domain has a `basic` rung it is that model (embedder, reranker, transcriber, segmenter, detector, captioner, OCR detection, `gguf:`).
+  - `WellKnownModels.Generator.Fast`, `Small`, `Quality`, `Medium` and `Large` are `Entry`, `Advanced` and `Phi35Mini`; `GeneratorModelPreset` is removed (`WithModel(ModelTier)` or `WithDefaultModel()`); `DefaultGeneratorModels.Fast → Entry`; `DefaultDetectionModels.DbNetV3Fast → DbNetV3Entry`; `SegmenterModels.SegFormerB0Large` is removed.
+- The catalog lines of the entry above, one per alias (`docs/CATALOG.md`), each a rename of a model that did not change:
+  - `gguf:qwen3-fast: → gguf:entry`; `gguf:qwen3-default: → gguf:basic`; `gguf:qwen3-balanced: → gguf:balanced`; `gguf:qwen3-quality: → gguf:advanced`; `gguf:xlarge: → gguf:frontier`; `gguf:qwen3-large: → gguf:qwen3.6-35b-a3b-q4_k_m`; `gguf:gemma4-fast: → gguf:gemma4-e2b`; `gguf:gemma4-default: → gguf:gemma4-e4b`; `gguf:gemma4-balanced: → gguf:gemma4-e4b-q8_0`; `gguf:gemma4-quality: → gguf:gemma4-26b-a4b`; `gguf:gemma4-large: → gguf:gemma4-31b` (renamed, same model and file).
+  - `onnx:fast: Phi-4 Mini → entry (same model)`; `onnx:quality: Phi-4 → advanced, phi-4 (same model)`.
+  - `embedder:fast → embedder:entry`; `embedder:default: gains the basic rung (same model)`; `embedder:quality`, `embedder:large` retired (see above).
+  - `reranker:fast → reranker:entry`; `reranker:default: gains basic`; `reranker:quality → reranker:balanced`; `reranker:large → reranker:advanced`.
+  - `transcriber:fast → transcriber:entry`; `transcriber:default: gains basic`; `transcriber:quality → transcriber:balanced`; `transcriber:turbo: gains advanced`; `transcriber:large → transcriber:frontier`.
+  - `segmenter:fast → segmenter:entry`; `segmenter:default: gains basic`; `segmenter:quality → segmenter:balanced`; `segmenter:large` retired.
+  - `detector:fast → detector:rt-detr-v2-r34` (the same model, whose figures the Fixed entry above corrects: it is larger than `default`'s, so it holds no rung and there is no `detector:entry`); `detector:default: gains basic`; `detector:quality → detector:balanced`; `detector:large → detector:advanced`; `detector:xlarge → detector:frontier`.
+  - `captioner:fast → captioner:entry`; `captioner:default: gains basic`; `captioner:quality → captioner:florence-2-base`.
+  - `ocr-detection:fast → ocr-detection:entry`; `ocr-detection:default: gains basic`; `imagegenerator:default: gains basic`.
+  - `synthesizer:fast → synthesizer:ryan`; `synthesizer:quality → synthesizer:amy`.
+  - `transcriber:large-ko → transcriber:turbo-ko` (the Whisper large-v3-turbo Korean fine-tune; a language alias is `{rung or model name}-{lang}`, and `large` is no longer a name).
+  - `gguf:auto`, `embedder:auto`, `reranker:auto`: the pool's members carry their new alias names (`gguf:entry`, `gguf:basic`, `gguf:balanced`, `gguf:advanced`; embedder `entry`, `multilingual-e5-large`) — the same models in the same order.
+  - The snapshots of the domains that record every property gain the `Tier` column; for the entries that hold no rung it is empty and nothing else changed: `transcriber:distil`, `transcriber:english`, `transcriber:medium`, `transcriber:parakeet-tdt`, `synthesizer:british`, `synthesizer:chinese`, `synthesizer:default`, `synthesizer:korean`, `synthesizer:lessac`, `ocr-detection:dbnet-v3`, `ocr-detection:dbnet-v5`, `detector:face`, `detector:plate`, `detector:pose`, `detector:pose-multi`, `detector:pose-quality`, `segmenter:interactive`, `image-generator:default` (gains the `basic` rung: `image-generator:basic`), `image-generator:fast`, `image-generator:quality`, `image-generator:lcm-dreamshaper-v7`, `image-generator:lcm-ssd-1b`.
+
 ## [0.144.0] - 2026-11-29
 
 ### Added

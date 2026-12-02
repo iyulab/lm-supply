@@ -9,7 +9,7 @@ public sealed class SegmenterOptions : LMSupplyOptionsBase
     /// Gets or sets the model identifier.
     /// <para>Supports:</para>
     /// <list type="bullet">
-    /// <item>Preset aliases: "default", "fast", "quality", "large"</item>
+    /// <item>Preset aliases: "default", "entry", "basic", "balanced"</item>
     /// <item>HuggingFace model IDs: "nvidia/segformer-b0-finetuned-ade-512-512"</item>
     /// <item>Local file paths: "/path/to/model.onnx"</item>
     /// </list>

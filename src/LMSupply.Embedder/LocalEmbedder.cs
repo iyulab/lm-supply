@@ -52,7 +52,7 @@ public static class LocalEmbedder
     /// Loads an embedding model by name or path.
     /// </summary>
     /// <param name="modelIdOrPath">
-    /// Either a catalog alias (e.g., "default", "fast", "large") or model ID for auto-download,
+    /// Either a catalog alias (e.g., "default", "entry", "basic") or model ID for auto-download,
     /// or a local path to an ONNX/GGUF model file.
     /// GGUF models are auto-detected by "-GGUF"/"_gguf" in repo name or ".gguf" extension.
     /// </param>
@@ -274,7 +274,9 @@ public static class LocalEmbedder
     }
 
     private static ModelNotFoundException UnknownModel(string modelIdOrPath) => new(
-        $"Unknown model '{modelIdOrPath}'. Use a known catalog alias (e.g., 'default', 'fast'), " +
+        $"Unknown model '{modelIdOrPath}'. " +
+        (EmbedderModelRegistry.Default.DescribeRetiredAlias(modelIdOrPath) is { } retired ? retired + " " : "") +
+        "Use a known catalog alias (e.g., 'default', 'entry'), " +
         "a HuggingFace repo ID (e.g., 'sentence-transformers/all-MiniLM-L6-v2'), " +
         "or a local path to an ONNX model file.",
         modelIdOrPath);

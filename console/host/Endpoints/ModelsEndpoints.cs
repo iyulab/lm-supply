@@ -188,17 +188,41 @@ public static class ModelsEndpoints
                 .Concat(LocalOcr.DetectionRegistry.GetAvailableModels())
                 .Concat(LocalOcr.RecognitionRegistry.GetAvailableModels());
 
+            // The registries list a model once, under its first alias; every other alias of it resolves through the
+            // registry the way the loader resolves it, and is answered under the alias that was asked for.
+            static IModelInfoBase? ByAlias<T>(IModelRegistry<T> registry, string alias) where T : class, IModelInfoBase =>
+                registry.GetAliases().Any(a => a.Kind == AliasKind.System && string.Equals(a.Name, alias, StringComparison.OrdinalIgnoreCase))
+                && registry.TryResolve(alias, out var resolved) ? resolved : null;
+
             var found = allModels.FirstOrDefault(m =>
                 string.Equals(m.AliasName, model, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(m.CatalogKey, model, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(m.Id, model, StringComparison.OrdinalIgnoreCase));
+            var answeredAs = found?.AliasName;
+
+            if (found is null)
+            {
+                found = ByAlias(LocalEmbedder.Registry, model)
+                    ?? ByAlias(LocalReranker.Registry, model)
+                    ?? ByAlias(LocalGenerator.Registry, model)
+                    ?? ByAlias(LocalTranslator.Registry, model)
+                    ?? ByAlias(LocalTranscriber.Registry, model)
+                    ?? ByAlias(LocalSynthesizer.Registry, model)
+                    ?? ByAlias(LocalCaptioner.Registry, model)
+                    ?? ByAlias(LocalDetector.Registry, model)
+                    ?? ByAlias(LocalSegmenter.Registry, model)
+                    ?? ByAlias(LocalImageGenerator.Registry, model)
+                    ?? ByAlias(LocalOcr.DetectionRegistry, model)
+                    ?? ByAlias(LocalOcr.RecognitionRegistry, model);
+                answeredAs = model;
+            }
 
             if (found is null)
                 return ApiHelper.Error($"Model '{model}' not found", "invalid_request_error", 404, "model_not_found");
 
             return Results.Ok(new Models.OpenAI.ModelInfo
             {
-                Id = found.AliasName,
+                Id = answeredAs ?? found.AliasName,
                 Capabilities = [],
                 ContextLength = found.ContextLength
             });

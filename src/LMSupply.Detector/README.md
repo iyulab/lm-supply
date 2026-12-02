@@ -37,20 +37,20 @@ foreach (var detection in results)
 
 | Alias | Model | Size | mAP | Licence | Classes |
 |-------|-------|------|-----|---------|---------|
-| `default` | RT-DETR v2 Small | ~80 MB | 48.1 | Apache-2.0 | COCO-80 |
-| `fast` | RT-DETR v2 Medium (ResNet-34) | ~126 MB | 49.9 | Apache-2.0 | COCO-80 |
-| `quality` | RT-DETR v2 Medium | ~133 MB | 51.9 | Apache-2.0 | COCO-80 |
-| `large` | RT-DETR v2 Large | ~169 MB | 53.4 | Apache-2.0 | COCO-80 |
-| `xlarge` | RT-DETR v2 XLarge | ~300 MB | 54.3 | Apache-2.0 | COCO-80 |
+| `default` (also `basic`) | RT-DETR v2 Small | ~80 MB | 48.1 | Apache-2.0 | COCO-80 |
+| `balanced` | RT-DETR v2 Medium | ~133 MB | 51.9 | Apache-2.0 | COCO-80 |
+| `advanced` | RT-DETR v2 Large | ~169 MB | 53.4 | Apache-2.0 | COCO-80 |
+| `frontier` | RT-DETR v2 XLarge | ~300 MB | 54.3 | Apache-2.0 | COCO-80 |
+| `rt-detr-v2-r34` | RT-DETR v2 Medium (ResNet-34) | ~126 MB | 49.9 | Apache-2.0 | COCO-80 |
 | `face` | YuNet 2023mar | ~227 KB | n/a | MIT | `face`, with 5 landmarks |
 | `plate` | LPD-YuNet 2023mar | ~4.1 MB | n/a | Apache-2.0 | `plate`, with 4 corners |
 | `pose` | MoveNet SinglePose Lightning | ~9.4 MB | n/a | Apache-2.0 | `person`, with 17 COCO keypoints |
 | `pose-quality` | MoveNet SinglePose Thunder | ~25 MB | n/a | Apache-2.0 | `person`, with 17 COCO keypoints |
 | `pose-multi` | MoveNet MultiPose Lightning | ~19 MB | n/a | Apache-2.0 | up to 6 `person`s, with 17 COCO keypoints |
 
-`fast` keeps its old name, but its model is not the lighter one: it has more parameters (31M against 20M) and a
-larger file than `default`'s, a higher published mAP, and a lower frame rate on its authors' benchmark. For the
-lightest RT-DETR model use `default`.
+`default` is also `basic`. There is no `entry` detector: `rt-detr-v2-r34`, the model that was `fast`, holds no rung. It is
+larger than `default`'s (31M parameters against 20M) with a higher published mAP and a lower frame rate on its authors'
+benchmark, so it is neither a lighter choice nor the next rung's model.
 
 ### Faces
 

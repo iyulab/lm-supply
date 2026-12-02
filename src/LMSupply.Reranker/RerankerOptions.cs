@@ -11,7 +11,7 @@ public sealed class RerankerOptions : LMSupplyOptionsBase
     /// Gets or sets the model identifier.
     /// <para>Supports:</para>
     /// <list type="bullet">
-    /// <item>Preset aliases: "default", "quality", "fast", "multilingual"</item>
+    /// <item>Preset aliases: "default", "entry", "basic", "balanced", "advanced", "multilingual"</item>
     /// <item>HuggingFace model IDs: "cross-encoder/ms-marco-MiniLM-L-6-v2"</item>
     /// <item>Local file paths: "/path/to/model.onnx"</item>
     /// </list>
