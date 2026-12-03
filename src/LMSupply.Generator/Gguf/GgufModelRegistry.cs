@@ -745,7 +745,7 @@ public static class GgufModelRegistry
         return _models.ContainsKey(value);
     }
 
-    // COMPAT(remove-after: 0.150.0) — names retired in 0.144.0 when the tier aliases lost their model family and
+    // COMPAT(remove-after: 0.150.0) — names retired in 0.145.0 when the tier aliases lost their model family and
     // generation. They load nothing; the hint only tells the person who typed one what replaced it.
     private static readonly Dictionary<string, string> _retiredAliases = new(StringComparer.OrdinalIgnoreCase)
     {

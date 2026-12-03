@@ -8,7 +8,7 @@ namespace LMSupply.Generator;
 /// </summary>
 public sealed class GeneratorModelRegistry : ModelRegistryBase<GeneratorModelEntry>
 {
-    // COMPAT(remove-after: 0.150.0) — names retired in 0.144.0. They load nothing; the hint tells the
+    // COMPAT(remove-after: 0.150.0) — names retired in 0.145.0. They load nothing; the hint tells the
     // person who typed one what replaced it.
     private static readonly Dictionary<string, string> _retiredAliases = new(StringComparer.OrdinalIgnoreCase)
     {
