@@ -1142,6 +1142,8 @@ load would not download the runtime (`RuntimeManagerOptions` disables it, or nam
 The speaker-diarization pair is a kind of its own (`"diarization"`), not part of the transcriber's — whatever
 `PreloadDiarization` says — so «transcription available» and «speaker labels available» are two statuses, each with its own
 consent and download. A host whose loads preload diarization treats the transcriber as ready when both kinds are.
+`LocalGenerator.EstimateDownloadSizeBytes(id, options)` states a GGUF catalog model's download without any request, for a screen shown
+before the person has asked for anything ([docs/generator.md](docs/generator.md)).
 The figure a first-run consent screen states is `TotalBytes`: `GetDownloadSizeBytesAsync` and `GetRemainingDownloadBytesAsync` on the
 `Local*` classes count the model's files only, so a screen built on them alone is short by the runtime (about 160 MB for the
 ONNX Runtime CPU package).

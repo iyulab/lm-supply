@@ -609,7 +609,7 @@ The registry has two primary tiers: **Gemma 4** (multimodal, Apache 2.0) for exp
 | Alias | Model | Parameters | Quant | Weights | KV @ 4k | Total | Notes |
 |-------|-------|------------|-------|---------|---------|-------|-------|
 | `gguf:auto` | Hardware-optimized (qwen3 pool) | varies | varies | varies | varies | varies | Auto-select by VRAM |
-| `gguf:entry` | Qwen 3.5 2B Instruct | 2B | Q4_K_M | ~1.3 GB | ~48 MB | ~1.35 GB | |
+| `gguf:entry` | Qwen 3.5 2B Instruct | 2B | Q4_K_M | ~1.3 GB | ~48 MB | ~1.3 GB | |
 | `gguf:basic` | Qwen 3.5 4B Instruct | 4B | Q4_K_M | ~3.0 GB | ~128 MB | ~3.1 GB | thinking ON by default |
 | `gguf:balanced` | Qwen 3.5 9B Instruct | 9B | Q4_K_M | ~5.7 GB | ~128 MB | ~5.8 GB | |
 | `gguf:advanced` | Qwen 3.6 35B A3B (IQ4_XS, MoE) | 35B (3B active) | IQ4_XS | ~17.7 GB | ~80 MB | ~17.8 GB | thinking ON; auto-pool |
@@ -649,7 +649,7 @@ Auto-selection pool: `entry`, `basic`, `balanced`, `advanced` (`qwen3.6-35b-a3b-
 | Free VRAM | Budget | Selected Model | Reason |
 |-----------|--------|----------------|--------|
 | 0 / CPU only / `Provider = Cpu` | 0 | the largest that fits min(system RAM − 4 GB, system RAM ÷ 2) (16–32 GB RAM → `gguf:balanced`, 64 GB → `gguf:advanced`); `gguf:entry` if none fits | FitsInSystemRam / FallbackToSmallest |
-| 3 GB | ~2.55 GB | `gguf:entry` | Fits (~2.0 GB total) |
+| 3 GB | ~2.55 GB | `gguf:entry` | Fits (~1.3 GB total) |
 | 6 GB | ~5.1 GB | `gguf:basic` (Qwen 3.5 4B) | Fits (~4.25 GB); thinking ON |
 | 10 GB | ~8.5 GB | `gguf:balanced` (Qwen 3.5 9B) | Fits (~5.8 GB) |
 | 24 GB | ~20.4 GB | `gguf:advanced` (Qwen 3.6 35B MoE) | Fits (~19.0 GB); thinking ON |

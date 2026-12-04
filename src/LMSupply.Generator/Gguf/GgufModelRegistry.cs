@@ -195,7 +195,7 @@ public static class GgufModelRegistry
         // auto-selection pool: entry/basic/balanced/advanced (qwen3.6-35b-a3b-q4_k_m excluded)
         // ============================================================
 
-        // Entry: Qwen3.5-2B Q4_K_M — ~1.3GB model, ~2GB VRAM@4K, thinking OFF by default
+        // Entry: Qwen3.5-2B Q4_K_M — ~1.3GB model, ~1.3GB VRAM@4K, thinking OFF by default
         ["gguf:entry"] = new GgufModelInfo
         {
             Tier = ModelTier.Entry,

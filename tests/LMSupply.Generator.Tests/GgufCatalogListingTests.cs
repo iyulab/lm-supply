@@ -90,7 +90,7 @@ public sealed class GgufCatalogListingTests
                 .Select(e => new GgufRawFile(Path.GetFileName(e.GetProperty("path").GetString()!), e.GetProperty("size").GetInt64()))
                 .Where(f => f.FileName.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !GgufModelDownloader.IsCompanionFile(f.FileName));
 
-            recorded.Should().BeEquivalentTo(live, $"{repo} is recorded in GgufCatalogListing");
+            recorded.Should().BeEquivalentTo(live, $"{repo} is recorded in GgufCatalogListing (scripts/update-gguf-catalog-listing.ps1 rewrites it)");
         }
     }
 }

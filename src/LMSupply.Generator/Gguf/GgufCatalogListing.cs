@@ -5,7 +5,8 @@ namespace LMSupply.Generator.Gguf;
 /// <summary>
 /// The weight files of every catalog repository with their lengths, recorded from the Hugging Face listing, so that the size
 /// of a download can be stated without asking the network. A load still decides over the repository's own listing; this one
-/// only answers before that listing was ever read. <c>GgufCatalogListingTests</c> compares it with the live repositories.
+/// only answers before that listing was ever read. <c>GgufCatalogListingTests</c> compares it with the live repositories;
+/// <c>scripts/update-gguf-catalog-listing.ps1</c> rewrites it.
 /// </summary>
 internal static class GgufCatalogListing
 {
