@@ -490,7 +490,7 @@ The registry centers on the Gemma 4 and Qwen3 series. `gguf:auto` (and `"default
 |-------|-------|--------|-------|------|-------------|
 | `gguf:gemma4-e2b` | Gemma 4 E2B Instruct | 2.3B | Q4_K_M | ~3.1 GB | <4GB iGPU/mobile |
 | `gguf:gemma4-e4b` | Gemma 4 E4B Instruct | 4.5B | Q4_0 | ~4.6 GB | 4-8GB |
-| `gguf:gemma4-e4b-q8_0` | Gemma 4 E4B Instruct | 4.5B | Q8_0 | ~7.5 GB | 8-16GB (e.g. RTX 3060 12GB) |
+| `gguf:gemma4-e4b-q8_0` | Gemma 4 E4B Instruct | 4.5B | Q8_0 | ~8.0 GB | 8-16GB (e.g. RTX 3060 12GB) |
 | `gguf:gemma4-26b-a4b` | Gemma 4 26B A4B (MoE) | 26B (4B active) | Q4_0 | ~13.6 GB | 16-20GB |
 | `gguf:gemma4-31b` | Gemma 4 31B Instruct | 31B | Q4_0 | ~16.8 GB | 20-48GB |
 
@@ -499,7 +499,7 @@ The registry centers on the Gemma 4 and Qwen3 series. `gguf:auto` (and `"default
 | Alias | Model | Params | Quant | Size | VRAM Target | Notes |
 |-------|-------|--------|-------|------|-------------|-------|
 | `gguf:auto` | Hardware-optimized (qwen3 pool) | varies | varies | varies | Auto-select | |
-| `gguf:entry` | Qwen 3.5 2B Instruct | 2B | Q4_K_M | ~1.5 GB | <3GB | |
+| `gguf:entry` | Qwen 3.5 2B Instruct | 2B | Q4_K_M | ~1.3 GB | <3GB | |
 | `gguf:basic` | Qwen 3.5 4B Instruct | 4B | Q4_K_M | ~3.0 GB | 4-6GB | thinking ON by default |
 | `gguf:balanced` | Qwen 3.5 9B Instruct | 9B | Q4_K_M | ~5.7 GB | 6-10GB | |
 | `gguf:advanced` | Qwen 3.6 35B A3B Instruct (IQ4_XS, MoE) | 35B (3B active) | IQ4_XS | ~17.7 GB | 20-24GB | thinking ON by default |
@@ -509,7 +509,7 @@ The registry centers on the Gemma 4 and Qwen3 series. `gguf:auto` (and `"default
 
 | Alias | Model | Params | Quant | Size | VRAM Target |
 |-------|-------|--------|-------|------|-------------|
-| `gguf:phi-4-mini` | Phi-4 Mini Instruct | 3.8B | Q4_K_M | ~2.4 GB | <4GB |
+| `gguf:phi-4-mini` | Phi-4 Mini Instruct | 3.8B | Q4_K_M | ~2.5 GB | <4GB |
 | `gguf:qwen2.5-7b` | Qwen 2.5 7B Instruct | 7.6B | Q4_K_M | ~4.7 GB | 6-8GB |
 | `gguf:frontier` | Qwen 3.5 122B A10B (MoE, split) | 122B (10B active) | Q4_K_M | ~76.5 GB (3 shards) | 48GB+ server |
 

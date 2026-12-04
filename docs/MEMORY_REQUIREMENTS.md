@@ -111,7 +111,7 @@ LMSupply automatically selects the **best quantization file that fits your avail
 - To pin one file: download it by name with `GgufModelDownloader.DownloadAsync(repoId, "model-Q4_K_M.gguf")` and load the returned path with `LocalGenerator.LoadFromPathAsync` (see `generator.md`)
 
 **Recommended:**
-- 💡 **Low Memory (4-8GB)**: `gguf:entry` (Qwen 3.5 2B, ~1.5 GB) or `gguf:basic` (Qwen 3.5 4B, ~3.0 GB)
+- 💡 **Low Memory (4-8GB)**: `gguf:entry` (Qwen 3.5 2B, ~1.3 GB) or `gguf:basic` (Qwen 3.5 4B, ~3.0 GB)
 - ⚖️ **Balanced (8-16GB)**: `gguf:balanced` (Qwen 3.5 9B, ~5.7 GB) or `Phi-4-mini` (ONNX)
 - 🚀 **Quality**: `gguf:advanced` (Qwen 3.6 35B A3B, mixture of experts, ~17.7 GB; about 19 GB of VRAM at 4K context) or `Phi-4` (ONNX)
 

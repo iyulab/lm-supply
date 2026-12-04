@@ -244,6 +244,15 @@ var options = new GeneratorOptions { MaxContextLength = 4096, AutoSelectionGoal 
 long bytes = await LocalGenerator.GetDownloadSizeBytesAsync("auto", options);   // this device's first-run download
 ```
 
+`LocalGenerator.EstimateDownloadSizeBytes(modelId, options)` (0.145.0+) states the same figure for a GGUF catalog model without
+contacting the network, for a screen shown before the person has asked for anything. It picks the file as the load does, so on a
+host where the default does not fit it is the smaller quantization's length; `GgufModelInfo.EstimatedSizeBytes` is always the
+default file's. It answers `null` for a model the GGUF catalog does not list.
+
+```csharp
+long? bytes = LocalGenerator.EstimateDownloadSizeBytes("gguf:balanced", options);   // no request
+```
+
 ### Which models to offer on this machine
 
 `GgufModelRegistry.Recommend` (0.141.0+) lists the catalog's models for the machine it runs on, in order, so an application
@@ -591,7 +600,7 @@ The registry has two primary tiers: **Gemma 4** (multimodal, Apache 2.0) for exp
 |-------|-------|------------|-------|---------|---------|-------|----------|
 | `gguf:gemma4-e2b` | Gemma 4 E2B Instruct | 2.3B | Q4_K_M | ~3.1 GB | ~36 MB | ~3.1 GB | 4-6GB VRAM, iGPU/mobile |
 | `gguf:gemma4-e4b` | Gemma 4 E4B Instruct | 4.5B | Q4_0 | ~4.6 GB | ~104 MB | ~4.7 GB | 8GB VRAM |
-| `gguf:gemma4-e4b-q8_0` | Gemma 4 E4B Instruct | 4.5B | Q8_0 | ~7.5 GB | ~104 MB | ~7.6 GB | 12GB VRAM (higher quality E4B) |
+| `gguf:gemma4-e4b-q8_0` | Gemma 4 E4B Instruct | 4.5B | Q8_0 | ~8.0 GB | ~104 MB | ~8.1 GB | 12GB VRAM (higher quality E4B) |
 | `gguf:gemma4-26b-a4b` | Gemma 4 26B A4B (MoE) | 26B (4B active) | Q4_0 | ~13.6 GB | ~380 MB | ~14.0 GB | 16-20GB VRAM |
 | `gguf:gemma4-31b` | Gemma 4 31B Instruct | 31B (Dense) | Q4_0 | ~16.8 GB | ~1.5 GB | ~18.3 GB | 20-48GB VRAM |
 
@@ -600,7 +609,7 @@ The registry has two primary tiers: **Gemma 4** (multimodal, Apache 2.0) for exp
 | Alias | Model | Parameters | Quant | Weights | KV @ 4k | Total | Notes |
 |-------|-------|------------|-------|---------|---------|-------|-------|
 | `gguf:auto` | Hardware-optimized (qwen3 pool) | varies | varies | varies | varies | varies | Auto-select by VRAM |
-| `gguf:entry` | Qwen 3.5 2B Instruct | 2B | Q4_K_M | ~1.5 GB | ~48 MB | ~1.55 GB | |
+| `gguf:entry` | Qwen 3.5 2B Instruct | 2B | Q4_K_M | ~1.3 GB | ~48 MB | ~1.35 GB | |
 | `gguf:basic` | Qwen 3.5 4B Instruct | 4B | Q4_K_M | ~3.0 GB | ~128 MB | ~3.1 GB | thinking ON by default |
 | `gguf:balanced` | Qwen 3.5 9B Instruct | 9B | Q4_K_M | ~5.7 GB | ~128 MB | ~5.8 GB | |
 | `gguf:advanced` | Qwen 3.6 35B A3B (IQ4_XS, MoE) | 35B (3B active) | IQ4_XS | ~17.7 GB | ~80 MB | ~17.8 GB | thinking ON; auto-pool |
@@ -610,7 +619,7 @@ The registry has two primary tiers: **Gemma 4** (multimodal, Apache 2.0) for exp
 
 | Alias | Model | Parameters | Quant | Size | Notes |
 |-------|-------|------------|-------|------|-------|
-| `gguf:phi-4-mini` | Phi-4 Mini Instruct | 3.8B | Q4_K_M | ~2.4 GB | Phi3 chat format; strong KO/EN |
+| `gguf:phi-4-mini` | Phi-4 Mini Instruct | 3.8B | Q4_K_M | ~2.5 GB | Phi3 chat format; strong KO/EN |
 | `gguf:qwen2.5-7b` | Qwen 2.5 7B Instruct | 7.6B | Q4_K_M | ~4.7 GB | ChatML; reliable tool calling |
 | `gguf:frontier` | Qwen 3.5 122B A10B (MoE, split) | 122B (10B active) | Q4_K_M | ~76.5 GB (3 shards) | 96GB+ server |
 
@@ -640,7 +649,7 @@ Auto-selection pool: `entry`, `basic`, `balanced`, `advanced` (`qwen3.6-35b-a3b-
 | Free VRAM | Budget | Selected Model | Reason |
 |-----------|--------|----------------|--------|
 | 0 / CPU only / `Provider = Cpu` | 0 | the largest that fits min(system RAM − 4 GB, system RAM ÷ 2) (16–32 GB RAM → `gguf:balanced`, 64 GB → `gguf:advanced`); `gguf:entry` if none fits | FitsInSystemRam / FallbackToSmallest |
-| 3 GB | ~2.55 GB | `gguf:entry` | Fits (~2.25 GB total) |
+| 3 GB | ~2.55 GB | `gguf:entry` | Fits (~2.0 GB total) |
 | 6 GB | ~5.1 GB | `gguf:basic` (Qwen 3.5 4B) | Fits (~4.25 GB); thinking ON |
 | 10 GB | ~8.5 GB | `gguf:balanced` (Qwen 3.5 9B) | Fits (~5.8 GB) |
 | 24 GB | ~20.4 GB | `gguf:advanced` (Qwen 3.6 35B MoE) | Fits (~19.0 GB); thinking ON |

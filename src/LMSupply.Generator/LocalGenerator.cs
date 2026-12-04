@@ -187,6 +187,40 @@ public static class LocalGenerator
     }
 
     /// <summary>
+    /// What <see cref="GetDownloadSizeBytesAsync"/> would answer for a GGUF catalog model, without contacting the network — for
+    /// a screen that states a size before the person has asked for anything.
+    /// </summary>
+    /// <remarks>
+    /// The file is picked as the load picks it on this host, so when the memory budget takes a smaller quantization than the
+    /// catalog's default, this is that file's length, where <see cref="Gguf.GgufModelInfo.EstimatedSizeBytes"/> is the
+    /// default's. The lengths come from the repository listing this cache holds, else from the listing recorded in the package;
+    /// the two methods differ when the repository changed since, or when the free memory did between the calls.
+    /// </remarks>
+    /// <param name="modelId">Anything <see cref="LoadAsync"/> accepts.</param>
+    /// <param name="options">The options the load will use; not modified.</param>
+    /// <returns>The bytes; 0 for a local path; <see langword="null"/> for a model the GGUF catalog does not list.</returns>
+    public static long? EstimateDownloadSizeBytes(string modelId, GeneratorOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
+        options = options?.Clone() ?? new GeneratorOptions();
+
+        var (id, isLocal) = ResolveDownloadTarget(modelId, options);
+        if (isLocal)
+            return 0;
+
+        if (Internal.ModelFormatDetector.Detect(id) == Models.ModelFormat.Onnx)
+            return null;
+
+        var info = Gguf.GgufModelRegistry.Resolve(id, options.SelectionProvider, options.MaxContextLength, options.AutoSelectionGoal);
+        if (info is null)
+            return null;
+
+        using var downloader = new Gguf.GgufModelDownloader(
+            options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory(), hfToken: null, localFilesOnly: true);
+        return downloader.EstimateRegistryDownloadBytes(info, options.SelectionProvider, options.MaxContextLength);
+    }
+
+    /// <summary>
     /// Bytes a <see cref="LoadAsync(string, GeneratorOptions?, IProgress{DownloadProgress}?, CancellationToken)"/> with the
     /// same id and options would still download now: the files of <see cref="GetDownloadSizeBytesAsync"/> that the cache
     /// does not hold at the length the repository lists. 0 when the model is cached or on local disk.

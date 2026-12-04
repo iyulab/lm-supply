@@ -190,6 +190,7 @@ public class GgufModelDownloaderTests
     [InlineData("mtp-model.gguf", true)]
     [InlineData("dflash-model.gguf", true)]
     [InlineData("Qwen_Qwen3.5-4B-imatrix.gguf", true)]
+    [InlineData("imatrix_unsloth.gguf", true)]
     [InlineData("gemma-4-E4B-it-Q4_0.gguf", false)]
     [InlineData("Qwen_Qwen3.5-4B-Q4_K_S.gguf", false)]
     public void IsCompanionFile_MatchesAnyKnownCompanionPrefix(string filename, bool expected)
