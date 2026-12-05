@@ -7,7 +7,7 @@ public sealed class SynthesizerOptions : LMSupplyOptionsBase
 {
     /// <summary>
     /// Gets or sets the model identifier.
-    /// Can be an alias (e.g., "default", "fast"), HuggingFace model ID, or local path.
+    /// Can be an alias (e.g., "default", "ryan"), HuggingFace model ID, or local path.
     /// <para>Default: "default"</para>
     /// </summary>
     public string ModelId { get; set; } = "default";

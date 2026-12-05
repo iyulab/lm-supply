@@ -27,7 +27,7 @@ public static class LocalSegmenter
     /// Loads an image segmentation model by name or path.
     /// </summary>
     /// <param name="modelIdOrPath">
-    /// Either a model alias (e.g., "default", "quality", "fast"),
+    /// Either a model alias (e.g., "default", "entry", "balanced"),
     /// a HuggingFace model ID (e.g., "nvidia/segformer-b0-finetuned-ade-512-512"),
     /// or a local path to an ONNX model file.
     /// </param>

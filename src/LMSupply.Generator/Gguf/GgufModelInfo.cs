@@ -74,7 +74,7 @@ public sealed record GgufModelInfo : IModelInfoBase, IModelMemoryInfo
     /// <summary>
     /// Size in bytes of the registry's file (the quantization <see cref="QuantizationType"/> names), for VRAM budget
     /// calculations. Not always the download: when that file does not fit the machine's memory budget, the downloader takes
-    /// a smaller quantization of the same model.
+    /// a smaller quantization of the same model — <see cref="LocalGenerator.EstimateDownloadSizeBytes"/> is that file's length.
     /// </summary>
     public long? EstimatedSizeBytes { get; init; }
 

@@ -18,7 +18,7 @@ var progress = new Progress<DownloadProgress>(p =>
 
 // Load model
 await using var model = await LocalGenerator.LoadAsync(
-    "gguf:fast",  // Llama 3.2 1B - smallest and fastest
+    "gguf:entry",  // Qwen 3.5 2B - the entry rung, smallest and fastest
     progress: progress
 );
 Console.WriteLine();

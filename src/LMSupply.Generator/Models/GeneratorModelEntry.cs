@@ -34,10 +34,16 @@ public sealed record GeneratorModelEntry : IModelInfoBase, IModelMemoryInfo
 
     /// <summary>
     /// Gets the alias name for this model.
-    /// Set by the registry for system aliases (e.g., "default", "fast").
+    /// Set by the registry for system aliases (e.g., "default", "entry").
     /// Defaults to ModelId if not explicitly set.
     /// </summary>
     public string AliasName { get; init; } = null!;
+
+    /// <summary>
+    /// The rung this model holds on the domain's ladder (<see cref="ModelTier"/>), or <see langword="null"/> when it is
+    /// off the ladder — a variant, a voice or a preset. The rung's name is an alias of the model.
+    /// </summary>
+    public ModelTier? Tier { get; init; }
 
     /// <summary>
     /// Gets the model description.

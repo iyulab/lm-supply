@@ -23,9 +23,10 @@ public class DetectorModelRegistryTests
     }
 
     [Theory]
-    [InlineData("quality", "xnorpx/rt-detr2-onnx:m")]
-    [InlineData("fast", "xnorpx/rt-detr2-onnx:ms")]
-    [InlineData("large", "xnorpx/rt-detr2-onnx:l")]
+    [InlineData("balanced", "xnorpx/rt-detr2-onnx:m")]
+    [InlineData("rt-detr-v2-r34", "xnorpx/rt-detr2-onnx:ms")]
+    [InlineData("basic", "xnorpx/rt-detr2-onnx:s")]
+    [InlineData("advanced", "xnorpx/rt-detr2-onnx:l")]
     public void Resolve_BuiltInAliases_ShouldReturnCorrectModel(string alias, string expectedId)
     {
         var model = _registry.Resolve(alias);
@@ -122,7 +123,8 @@ public class DetectorModelRegistryTests
         var aliases = _registry.GetAliases();
 
         var aliasNames = aliases.Select(a => a.Name).ToList();
-        aliasNames.Should().Contain(["auto", "default", "quality", "fast", "large", "xlarge", "face", "plate", "pose", "pose-quality", "pose-multi"]);
+        aliasNames.Should().Contain(["auto", "default", "basic", "balanced", "advanced", "frontier", "rt-detr-v2-r34", "face", "plate", "pose", "pose-quality", "pose-multi"]);
+        aliasNames.Should().NotContain("entry", "no cataloged detector is lighter than the basic one");
         aliases.Should().AllSatisfy(a => a.Kind.Should().Be(AliasKind.System));
     }
 

@@ -402,6 +402,42 @@ public sealed class GgufModelDownloader : IDisposable
     }
 
     /// <summary>
+    /// Bytes <see cref="PlanFromRegistryAsync"/> would state for this registry model on this host, without a request: the
+    /// same pick over the repository listing this cache holds (at any age), else over the recorded
+    /// <see cref="GgufCatalogListing"/>.
+    /// </summary>
+    internal long? EstimateRegistryDownloadBytes(GgufModelInfo modelInfo, ExecutionProvider provider, int? contextLength)
+    {
+        var budget = SelectionBudgetFor(provider, contextLength, out var vramOnly);
+        var listing = _discoveryService.TryReadCachedListing(modelInfo.RepoId);
+        var listed = listing is null ? GgufCatalogListing.Find(modelInfo.RepoId) : ToGgufGroups(listing);
+        return EstimateRegistryDownloadBytes(modelInfo, ListCachedGroups(modelInfo.RepoId), listed, budget, vramOnly);
+    }
+
+    /// <summary>The pure half of the estimate: the groups and the budget are passed in.</summary>
+    internal static long? EstimateRegistryDownloadBytes(
+        GgufModelInfo modelInfo,
+        IReadOnlyList<GgufFileGroup> cachedGroups,
+        IReadOnlyList<GgufFileGroup>? listedGroups,
+        AvailableMemory budget,
+        bool vramOnly)
+    {
+        // Every shard of a split model is fetched; downscaling does not apply to it.
+        var file = modelInfo.ShardCount is > 1
+            ? modelInfo.DefaultFile
+            : PlanRegistryFile(modelInfo, cachedGroups, listedGroups, budget, vramOnly) ?? modelInfo.DefaultFile;
+
+        return SizeIn(listedGroups) ?? SizeIn(cachedGroups)
+            ?? (string.Equals(file, modelInfo.DefaultFile, StringComparison.OrdinalIgnoreCase) ? modelInfo.EstimatedSizeBytes : null);
+
+        long? SizeIn(IReadOnlyList<GgufFileGroup>? groups)
+            => groups?.FirstOrDefault(g => string.Equals(
+                Path.GetFileName(g.PrimaryFileName), Path.GetFileName(file), StringComparison.OrdinalIgnoreCase))?.TotalSizeBytes is > 0 and var size
+                ? size
+                : null;
+    }
+
+    /// <summary>
     /// The file a load of this registry model opens: the cache's answer when it settles the pick,
     /// otherwise the decision over the repository listing, or <see langword="null"/> without one.
     /// Pure — the groups and the budget are passed in.
@@ -434,7 +470,7 @@ public sealed class GgufModelDownloader : IDisposable
     /// </summary>
     /// <remarks>
     /// A smaller cached quantization stands in for the default only when the default would not fit either.
-    /// Otherwise it is another alias's file: <c>gguf:gemma4-balanced</c> (Q8_0) and <c>gguf:gemma4-default</c>
+    /// Otherwise it is another alias's file: <c>gguf:gemma4-e4b-q8_0</c> (Q8_0) and <c>gguf:gemma4-e4b</c>
     /// (Q4_0) share one repository, and a cache holding only Q4_0 must not turn the first into the second.
     /// </remarks>
     internal static string? PlanFromCachedGroups(
@@ -880,11 +916,12 @@ public sealed class GgufModelDownloader : IDisposable
         filename.StartsWith("dflash", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Importance-matrix data that quantizers publish next to their quants (<c>*-imatrix.gguf</c>).
+    /// Importance-matrix data that quantizers publish next to their quants (<c>*-imatrix.gguf</c>, <c>imatrix_*.gguf</c>).
     /// A GGUF container, but calibration data, not a model — and small, so a "smallest file" fallback
     /// would otherwise pick it.
     /// </summary>
     internal static bool IsImatrixFile(string filename) =>
+        filename.StartsWith("imatrix", StringComparison.OrdinalIgnoreCase) ||
         Path.GetFileNameWithoutExtension(filename).EndsWith("imatrix", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

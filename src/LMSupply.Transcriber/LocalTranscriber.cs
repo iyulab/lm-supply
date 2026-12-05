@@ -26,7 +26,7 @@ public static class LocalTranscriber
     /// Loads a transcription model by name or path.
     /// </summary>
     /// <param name="modelIdOrPath">
-    /// Either a model alias (e.g., "default", "fast", "quality", "large"),
+    /// Either a model alias (e.g., "default", "entry", "balanced", "frontier"),
     /// a HuggingFace model ID (e.g., "openai/whisper-base"),
     /// or a local path to ONNX model files.
     /// </param>
@@ -68,7 +68,7 @@ public static class LocalTranscriber
         // An unsupported provider is refused here, before any model resolution or download (0.67.1).
         ExecutionProviderSupport.ThrowIfUnsupported(options.Provider);
 
-        // Parse variant qualifier (e.g., "large:fp16" → modelId="large", hint="fp16")
+        // Parse variant qualifier (e.g., "frontier:fp16" → modelId="frontier", hint="fp16")
         var (baseId, qualifier) = LMSupplyOptionsBase.SplitQualifier(modelIdOrPath);
         options.ModelId = baseId;
         options.QuantizationHint ??= qualifier;
