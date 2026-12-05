@@ -20,13 +20,14 @@ public sealed class EmbedderModelRegistry : ModelRegistryBase<EmbedderModelInfo>
     protected override IReadOnlyDictionary<string, string> RetiredAliases => _retiredAliases;
 
     /// <summary>
-    /// Auto-selection candidates sorted by size descending (largest first).
+    /// Auto-selection candidates sorted by size descending (largest first). All of them are multilingual like the default:
+    /// the memory budget chooses the size, never the languages the vectors serve.
     /// </summary>
     internal static readonly EmbedderModelInfo[] AutoCandidates =
     [
         DefaultModels.BgeM3DefaultAlias,         // 568M params, 1024 dims, 8K context, 100+ langs
         DefaultModels.MultilingualE5Large,       // 560M params, 1024 dims
-        DefaultModels.NomicEmbedTextV15,         // 137M params, 768 dims, 8K context, Matryoshka
+        DefaultModels.MultilingualE5Base,        // 278M params, 768 dims
         DefaultModels.MultilingualE5SmallAlias,  // 118M params, 384 dims
     ];
 

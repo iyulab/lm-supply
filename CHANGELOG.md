@@ -18,6 +18,14 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 - **A repository's `imatrix_*.gguf` file is no longer taken for a model.** Only names ending in `imatrix` were recognized, so the smallest-file fallback could choose the calibration data.
 - **`GET /v1/models/{model}` answers every alias of a model, not only the first.** The registries list a model once, under its first alias, and the endpoint searched only that list, so the second alias of a model (`basic` of the embedder, `florence-2-base` of the captioner, `multilingual-e5-small`) was answered `404 model_not_found` while the loader accepted it. The endpoint now also resolves the name as a system alias of each domain and answers under the alias that was asked for.
 
+- **The embedder's `auto` no longer falls to an English-first model on a mid-size GPU.** With a VRAM budget between
+  about 0.55 and 2.2 GB it picked `nomic-embed-text-v1.5`, whose Korean retrieval measures an nDCG@10 of 0.076 on
+  Ko-StrategyQA (multilingual-e5-small: 0.754), while a host with no GPU or a larger one got a multilingual model.
+  `multilingual-e5-base` (0.765) takes its place in the pool, so every candidate serves the default's languages.
+  `nomic-embed-text-v1.5` still loads by name. **Breaking by observation:** on such a host `auto` now returns
+  768-dimension vectors of a different model; vectors stored from the old pick must be re-embedded.
+- `embedder:auto`: pool `default, multilingual-e5-large, nomic-embed-text-v1.5, entry → default, multilingual-e5-large, multilingual-e5-base, entry` (the entry above).
+
 ### Changed
 
 - **`Microsoft.Extensions.AI.Abstractions` is taken at 11.0.0 (was 10.11.0)**, so the floor of `LMSupply.Generator`, `LMSupply.Embedder` and `LMSupply.Transcriber` rises with it. The public surface of the abstractions did not change between the two versions. Version 11.0.0 needs the 11.x line of the `Microsoft.Extensions.*` packages beside it: a project that restores these packages together with 10.x `Microsoft.Extensions.*` packages must move them in one change. The console host's embedded-file provider and the SourceLink build tool move to the 11 line too (no effect on package consumers).
