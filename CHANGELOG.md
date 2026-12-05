@@ -24,6 +24,11 @@ breaking changes, and each one is marked **Breaking** with a migration note.
   request asks for (`ImageGenerationOptions.Preset`, below) unless it gives its own; a request that sets neither
   generates as before, at 4 steps and guidance 1.0. A guidance of 0 given in the request is used, not replaced.
 
+- **A user alias that points at a retired name loads nothing and says what replaced it.** `RegisterAlias("mine", "fast")`
+  resolved to a fallback entry for a model called `fast`, so the load tried to download a repository by that name and
+  failed without the retirement message. `Resolve("mine")` now throws `ModelNotFoundException` saying that `mine` points
+  at `fast`, which is no longer an alias, and what replaced it; `DescribeRetiredAlias` gives the same sentence.
+
 ### Changed
 
 - **`Microsoft.Extensions.AI.Abstractions` is taken at 11.0.0 (was 10.11.0)**, so the floor of `LMSupply.Generator`, `LMSupply.Embedder` and `LMSupply.Transcriber` rises with it. The public surface of the abstractions did not change between the two versions. Version 11.0.0 needs the 11.x line of the `Microsoft.Extensions.*` packages beside it: a project that restores these packages together with 10.x `Microsoft.Extensions.*` packages must move them in one change. The console host's embedded-file provider and the SourceLink build tool move to the 11 line too (no effect on package consumers).
