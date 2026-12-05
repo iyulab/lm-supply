@@ -415,7 +415,7 @@ sealed class MyPhonemizer : IPhonemizer
 | `default` | bge-m3 | 1024 | 568M | 8192 | SOTA multilingual, 100+ languages (v0.34+) |
 | `basic` | bge-m3 | 1024 | 568M | 8192 | The same model as `default` |
 | `entry` | multilingual-e5-small | 384 | 118M | 512 | Lightweight multilingual, low latency |
-| `multilingual-e5-large` | multilingual-e5-large | 1024 | 560M | 512 | 100+ languages; retrieval on par with bge-m3 in Korean (Ko-StrategyQA), ahead on English scientific claims (SciFact); holds no rung |
+| `multilingual-e5-large` | multilingual-e5-large | 1024 | 560M | 512 | 100+ languages; retrieval on par with bge-m3 in Korean, ahead of it on English scientific text; holds no rung |
 
 ### Embedder (GGUF via llama-server)
 

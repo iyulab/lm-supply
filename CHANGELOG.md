@@ -18,9 +18,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 - **A repository's `imatrix_*.gguf` file is no longer taken for a model.** Only names ending in `imatrix` were recognized, so the smallest-file fallback could choose the calibration data.
 - **`GET /v1/models/{model}` answers every alias of a model, not only the first.** The registries list a model once, under its first alias, and the endpoint searched only that list, so the second alias of a model (`basic` of the embedder, `florence-2-base` of the captioner, `multilingual-e5-small`) was answered `404 model_not_found` while the loader accepted it. The endpoint now also resolves the name as a system alias of each domain and answers under the alias that was asked for.
 - **The embedder's `auto` no longer falls to an English-first model on a mid-size GPU.** When the VRAM budget at load
-  time (the smaller of total VRAM less a margin and free VRAM) was between about 0.55 and 2.2 GB it picked `nomic-embed-text-v1.5`, whose Korean retrieval measures an nDCG@10 of 0.076 on
-  Ko-StrategyQA (multilingual-e5-small: 0.754), while a host with no GPU or a larger one got a multilingual model.
-  `multilingual-e5-base` (0.765) takes its place in the pool, so every candidate serves the default's languages.
+  time (the smaller of total VRAM less a margin and free VRAM) was between about 0.55 and 2.2 GB it picked
+  `nomic-embed-text-v1.5`, which cannot retrieve Korean text usefully (far below `entry` in our measurement), while a
+  host with no GPU or a larger one got a multilingual model. `multilingual-e5-base` takes its place in the pool, so
+  every candidate serves the default's languages.
   `nomic-embed-text-v1.5` still loads by name. **Breaking by observation:** on such a host `auto` now loads a different
   model — `multilingual-e5-base` (768 dimensions) with a budget of about 1.1 GB or more, `multilingual-e5-small`
   (384 dimensions) below that — so vectors stored from the old pick must be re-embedded. Only the second case changes

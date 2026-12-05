@@ -36,7 +36,7 @@ public class AutoSelectionTests
     public void Auto_KeepsTheLanguageRangeOfTheDefault_WhateverTheBudget()
     {
         // auto picks by memory only: a budget must never change which languages the vectors serve. nomic-embed-text-v1.5
-        // (English-first) once sat in the pool and gave Korean retrieval an nDCG@10 of 0.076 on mid-size GPUs.
+        // (English-first) once sat in the pool and left mid-size GPUs unable to retrieve Korean text.
         EmbedderModelRegistry.AutoCandidates.Should().OnlyContain(m => m.RepoId == "BAAI/bge-m3" || m.RepoId.StartsWith("intfloat/multilingual-e5-"));
     }
 

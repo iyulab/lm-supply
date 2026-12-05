@@ -235,7 +235,7 @@ internal static class DefaultModels
     };
 
     /// <summary>
-    /// multilingual-e5-large, 560M params, 100+ languages; on par with bge-m3 in Korean retrieval, ahead on English scientific claims.
+    /// multilingual-e5-large, 560M params, 100+ languages; retrieval on par with bge-m3 in Korean, ahead of it on English scientific text.
     /// </summary>
     public static EmbedderModelInfo MultilingualE5Large { get; } = new()
     {
@@ -248,7 +248,7 @@ internal static class DefaultModels
         MaxSequenceLength = 512,
         PoolingMode = PoolingMode.Mean,
         DoLowerCase = false,
-        Description = "560M params, 100+ languages, on par with bge-m3 in Korean retrieval, ahead on English scientific claims",
+        Description = "560M params, 100+ languages, retrieval on par with bge-m3 in Korean, ahead of it on English scientific text",
         Subfolder = "onnx",
         QueryPrefix = "query: ",
         DefaultPrefix = "query: ",
