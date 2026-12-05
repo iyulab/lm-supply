@@ -28,6 +28,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
   resolved to a fallback entry for a model called `fast`, so the load tried to download a repository by that name and
   failed without the retirement message. `Resolve("mine")` now throws `ModelNotFoundException` saying that `mine` points
   at `fast`, which is no longer an alias, and what replaced it; `DescribeRetiredAlias` gives the same sentence.
+- **`LocalOcr.LoadAsync` names what replaced a retired detection alias.** `LoadAsync("fast")` said only "Unknown
+  detection model 'fast'"; it now adds that `fast` is now `entry`, and for a user alias that points at it, says so.
 
 ### Changed
 
