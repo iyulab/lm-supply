@@ -25,13 +25,24 @@ await result.SaveAsync("output.png");
 
 ## Model Aliases
 
-| Alias | Description | Steps | Use Case |
-|-------|-------------|-------|----------|
-| `default` | LCM-Dreamshaper-V7 | 4 | Best balance of quality and speed |
-| `fast` | LCM-Dreamshaper-V7 | 2 | Fastest generation, slightly lower quality |
-| `quality` | LCM-Dreamshaper-V7 | 4 | Higher guidance scale for better adherence |
+| Alias | Model | Use Case |
+|-------|-------|----------|
+| `default` | LCM-Dreamshaper-V7 | The recommended model; also `basic` and `auto` |
+| `lcm-dreamshaper-v7` | LCM-Dreamshaper-V7 | The same model by its name |
+| `lcm-ssd-1b` | LCM-SSD-1B | A smaller LCM model |
 
-`fast` and `quality` are step-count presets of the one model, not rungs of a ladder; `default` is the `basic` rung.
+## Speed and Quality Presets
+
+How fast and how detailed one image is generated is an option of the request, not a model name. The model says what
+each preset means:
+
+| `ImageGenerationPreset` | LCM-Dreamshaper-V7 | |
+|-------|-------|-------|
+| `Fast` | 2 steps, guidance 1.0 | Fastest; softer, less detailed |
+| `Balanced` (default) | 4 steps, guidance 1.0 | The model's usual settings |
+| `Quality` | 8 steps, guidance 1.5 | Slowest; the most detailed |
+
+`model.GetModelInfo()!.Presets` lists them. `Steps` and `GuidanceScale`, when given, take precedence over the preset.
 
 ## Generation Options
 
@@ -40,8 +51,9 @@ var options = new ImageGenerationOptions
 {
     Width = 512,           // Image width (must be divisible by 8)
     Height = 512,          // Image height (must be divisible by 8)
-    Steps = 4,             // Inference steps (2-4 for LCM)
-    GuidanceScale = 1.0f,  // How closely the prompt is followed (1.0 = no extra guidance; the reference default is 8.5)
+    Preset = ImageGenerationPreset.Quality, // Fast, Balanced (default) or Quality
+    Steps = null,          // null: the preset's steps; a value (1-50) takes precedence
+    GuidanceScale = null,  // null: the preset's guidance (1.0 = no extra guidance; the reference default is 8.5)
     Seed = 42,             // Random seed for reproducibility
     NegativePrompt = "blurry, low quality", // Ignored by LCM-Dreamshaper-V7, which runs on the prompt alone
     GeneratePreviews = true // Enable step-by-step previews

@@ -67,18 +67,11 @@ internal sealed class OnnxImageGeneratorModel : IImageGeneratorModel
         if (_warmedUp) return;
 
         // Run a small test generation to warm up the model
-        var warmupOptions = new ImageGenerationOptions
-        {
-            Width = 64,
-            Height = 64,
-            Steps = 1,
-            GuidanceScale = 1.0f,
-            Seed = 0
-        };
+        var warmupOptions = new ImageGenerationOptions { Width = 64, Height = 64, Seed = 0 };
 
         try
         {
-            _ = await _pipeline.GenerateAsync("warmup", warmupOptions, cancellationToken);
+            _ = await _pipeline.GenerateAsync("warmup", warmupOptions, new ImageGenerationSettings(1, 1.0f), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -95,14 +88,13 @@ internal sealed class OnnxImageGeneratorModel : IImageGeneratorModel
             ModelId = _modelDefinition.RepoId,
             AliasName = _modelDefinition.FriendlyName ?? _modelDefinition.RepoId,
             ModelName = _modelDefinition.FriendlyName,
-            Description = $"LCM image generator ({_modelDefinition.RecommendedSteps} steps)",
+            Description = "LCM image generator",
             Architecture = "LCM",
             Provider = _options.Provider,
             IsFp16 = _options.UseFp16,
             DefaultWidth = 512,
             DefaultHeight = 512,
-            RecommendedSteps = _modelDefinition.RecommendedSteps,
-            RecommendedGuidanceScale = _modelDefinition.RecommendedGuidanceScale,
+            Presets = _modelDefinition.Presets,
             ModelPath = _modelPath
         };
     }
@@ -118,10 +110,7 @@ internal sealed class OnnxImageGeneratorModel : IImageGeneratorModel
         options ??= new ImageGenerationOptions();
         options.Validate();
 
-        // Apply model-specific defaults
-        var effectiveOptions = ApplyModelDefaults(options);
-
-        return await _pipeline.GenerateAsync(prompt, effectiveOptions, cancellationToken);
+        return await _pipeline.GenerateAsync(prompt, options, options.Resolve(_modelDefinition.Presets), cancellationToken);
     }
 
     public async Task<GeneratedImage[]> GenerateBatchAsync(
@@ -139,14 +128,12 @@ internal sealed class OnnxImageGeneratorModel : IImageGeneratorModel
 
         var results = new GeneratedImage[count];
         var baseSeed = options.Seed ?? Random.Shared.Next();
+        var settings = options.Resolve(_modelDefinition.Presets);
 
         for (int i = 0; i < count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            var iterOptions = options.WithSeed(baseSeed + i);
-            var effectiveOptions = ApplyModelDefaults(iterOptions);
-            results[i] = await _pipeline.GenerateAsync(prompt, effectiveOptions, cancellationToken);
+            results[i] = await _pipeline.GenerateAsync(prompt, options.WithSeed(baseSeed + i), settings, cancellationToken);
         }
 
         return results;
@@ -163,27 +150,10 @@ internal sealed class OnnxImageGeneratorModel : IImageGeneratorModel
         options ??= new ImageGenerationOptions();
         options.Validate();
 
-        var effectiveOptions = ApplyModelDefaults(options);
-
-        await foreach (var step in _pipeline.GenerateStreamingAsync(prompt, effectiveOptions, cancellationToken))
+        await foreach (var step in _pipeline.GenerateStreamingAsync(prompt, options, options.Resolve(_modelDefinition.Presets), cancellationToken))
         {
             yield return step;
         }
-    }
-
-    private ImageGenerationOptions ApplyModelDefaults(ImageGenerationOptions options)
-    {
-        // Use model's recommended values if not explicitly set
-        return new ImageGenerationOptions
-        {
-            NegativePrompt = options.NegativePrompt,
-            Width = options.Width,
-            Height = options.Height,
-            Steps = options.Steps > 0 ? options.Steps : _modelDefinition.RecommendedSteps,
-            GuidanceScale = options.GuidanceScale > 0 ? options.GuidanceScale : _modelDefinition.RecommendedGuidanceScale,
-            Seed = options.Seed,
-            GeneratePreviews = options.GeneratePreviews
-        };
     }
 
     public async ValueTask DisposeAsync()

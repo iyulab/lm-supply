@@ -1,8 +1,14 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/client';
-import type { ImageGenerationExtendedResponse, ImageModelInfo } from '../api/types';
+import type { ImageGenerationExtendedResponse, ImageModelInfo, ImageQuality } from '../api/types';
 import { Loader2, Wand2, Download, RefreshCw, Settings2 } from 'lucide-react';
 import { CurlExample } from '../components/CurlExample';
+
+const QUALITY_OPTIONS: { label: string; value: ImageQuality; preset: 'fast' | 'balanced' | 'quality' }[] = [
+  { label: 'Fast', value: 'low', preset: 'fast' },
+  { label: 'Balanced', value: 'medium', preset: 'balanced' },
+  { label: 'Quality', value: 'high', preset: 'quality' },
+];
 
 const SIZE_PRESETS = [
   { label: '256x256', value: '256x256' },
@@ -18,8 +24,10 @@ export function ImageGenerate() {
   const [negativePrompt, setNegativePrompt] = useState('');
   const [modelId, setModelId] = useState('default');
   const [size, setSize] = useState('512x512');
-  const [steps, setSteps] = useState(4);
-  const [guidanceScale, setGuidanceScale] = useState(1.0);
+  const [quality, setQuality] = useState<ImageQuality>('medium');
+  // null = the preset's value, which the server applies; a number = the user moved the slider and it overrides the preset.
+  const [stepsOverride, setStepsOverride] = useState<number | null>(null);
+  const [guidanceOverride, setGuidanceOverride] = useState<number | null>(null);
   const [seed, setSeed] = useState<number | undefined>(undefined);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -49,8 +57,9 @@ export function ImageGenerate() {
         prompt: prompt.trim(),
         model: modelId,
         size,
-        steps,
-        guidance_scale: guidanceScale,
+        quality,
+        steps: stepsOverride ?? undefined,
+        guidance_scale: guidanceOverride ?? undefined,
         seed,
         negative_prompt: negativePrompt.trim() || undefined,
       });
@@ -71,13 +80,23 @@ export function ImageGenerate() {
     link.click();
   };
 
+  // What the sliders show until moved: the chosen model's preset (4 and 1.0 until the model list arrives).
+  const presetKey = QUALITY_OPTIONS.find(o => o.value === quality)?.preset ?? 'balanced';
+  const presetSettings = models.find(m => m.id === modelId)?.presets?.[presetKey];
+  const steps = stepsOverride ?? presetSettings?.steps ?? 4;
+  const guidanceScale = guidanceOverride ?? presetSettings?.guidance_scale ?? 1.0;
+
+  // Choosing another model or quality goes back to its preset.
   const handleModelChange = (id: string) => {
     setModelId(id);
-    const model = models.find(m => m.id === id);
-    if (model) {
-      setSteps(model.recommended_steps);
-      setGuidanceScale(model.recommended_guidance_scale);
-    }
+    setStepsOverride(null);
+    setGuidanceOverride(null);
+  };
+
+  const handleQualityChange = (q: ImageQuality) => {
+    setQuality(q);
+    setStepsOverride(null);
+    setGuidanceOverride(null);
   };
 
   const randomizeSeed = () => {
@@ -106,8 +125,8 @@ export function ImageGenerate() {
             />
           </div>
 
-          {/* Model & Size Row */}
-          <div className="grid grid-cols-2 gap-4">
+          {/* Model, Quality & Size Row */}
+          <div className="grid grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium mb-1">Model</label>
               <select
@@ -125,6 +144,21 @@ export function ImageGenerate() {
                     </option>
                   ))
                 )}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Quality</label>
+              <select
+                value={quality}
+                onChange={(e) => handleQualityChange(e.target.value as ImageQuality)}
+                className="w-full px-3 py-2 bg-muted border border-border rounded"
+                disabled={isLoading}
+              >
+                {QUALITY_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -179,12 +213,12 @@ export function ImageGenerate() {
                     min={1}
                     max={8}
                     value={steps}
-                    onChange={(e) => setSteps(parseInt(e.target.value))}
+                    onChange={(e) => setStepsOverride(parseInt(e.target.value))}
                     className="w-full"
                     disabled={isLoading}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    LCM models work best with 2-8 steps
+                    {stepsOverride === null ? 'From the Quality preset' : 'Overrides the Quality preset'} · LCM models work best with 2-8 steps
                   </p>
                 </div>
                 <div>
@@ -197,12 +231,12 @@ export function ImageGenerate() {
                     max={3}
                     step={0.1}
                     value={guidanceScale}
-                    onChange={(e) => setGuidanceScale(parseFloat(e.target.value))}
+                    onChange={(e) => setGuidanceOverride(parseFloat(e.target.value))}
                     className="w-full"
                     disabled={isLoading}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Lower values (~1.0) recommended for LCM
+                    {guidanceOverride === null ? 'From the Quality preset' : 'Overrides the Quality preset'} · Lower values (~1.0) recommended for LCM
                   </p>
                 </div>
               </div>
@@ -238,7 +272,7 @@ export function ImageGenerate() {
 
           {/* cURL */}
           <CurlExample commands={[
-            { label: 'Generate (Extended)', command: `curl -X POST http://localhost:5000/v1/images/generate \\\n  -H "Content-Type: application/json" \\\n  -d '{"prompt":"A sunset over mountains","model":"${modelId}","size":"${size}","steps":${steps},"guidance_scale":${guidanceScale}}'` },
+            { label: 'Generate (Extended)', command: `curl -X POST http://localhost:5000/v1/images/generate \\\n  -H "Content-Type: application/json" \\\n  -d '{"prompt":"A sunset over mountains","model":"${modelId}","size":"${size}","quality":"${quality}"${stepsOverride !== null ? `,"steps":${stepsOverride}` : ''}${guidanceOverride !== null ? `,"guidance_scale":${guidanceOverride}` : ''}}'` },
             { label: 'Generate (OpenAI compat)', command: `curl -X POST http://localhost:5000/v1/images/generations \\\n  -H "Content-Type: application/json" \\\n  -d '{"prompt":"A sunset over mountains","model":"${modelId}","size":"${size}"}'` },
           ]} />
 

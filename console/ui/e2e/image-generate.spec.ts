@@ -19,8 +19,8 @@ test.describe('Image Generate page', () => {
   // Size dropdown has 6 preset options
   test('size dropdown has 6 preset options', async ({ page }) => {
     const selects = page.locator('select');
-    // Model is first, Size is second
-    const sizeSelect = selects.nth(1);
+    // Model is first, Quality second, Size third
+    const sizeSelect = selects.nth(2);
     await expect(sizeSelect).toBeVisible();
 
     const options = await sizeSelect.locator('option').allTextContents();

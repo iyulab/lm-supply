@@ -27,7 +27,7 @@ public static class LocalImageGenerator
     /// </summary>
     /// <param name="modelIdOrPath">
     /// Model identifier. Can be:
-    /// - An alias: "default", "fast", "quality"
+    /// - An alias: "default", "lcm-dreamshaper-v7", "basic" or "auto" (speed is <see cref="ImageGenerationOptions.Preset"/>)
     /// - A HuggingFace repo ID: "TheyCallMeHex/LCM-Dreamshaper-V7-ONNX"
     /// - A local directory path containing ONNX model files
     /// </param>
