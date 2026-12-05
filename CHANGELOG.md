@@ -17,15 +17,16 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 - **Breaking by observation: `GgufModelInfo.EstimatedSizeBytes` is the length of the entry's default file for every GGUF catalog model.** Ten entries held rounded or stale figures; the largest differences were `gguf:entry` (1.50 → 1.28 GB), `gguf:gemma4-e4b-q8_0` (7.50 → 8.03 GB) and `gguf:phi-4-mini` (2.39 → 2.49 GB). Automatic selection, `Evaluate` and `Recommend` budget with the corrected lengths, so a verdict close to the memory limit can change; nothing to migrate.
 - **A repository's `imatrix_*.gguf` file is no longer taken for a model.** Only names ending in `imatrix` were recognized, so the smallest-file fallback could choose the calibration data.
 - **`GET /v1/models/{model}` answers every alias of a model, not only the first.** The registries list a model once, under its first alias, and the endpoint searched only that list, so the second alias of a model (`basic` of the embedder, `florence-2-base` of the captioner, `multilingual-e5-small`) was answered `404 model_not_found` while the loader accepted it. The endpoint now also resolves the name as a system alias of each domain and answers under the alias that was asked for.
-
-- **The embedder's `auto` no longer falls to an English-first model on a mid-size GPU.** With a VRAM budget between
-  about 0.55 and 2.2 GB it picked `nomic-embed-text-v1.5`, whose Korean retrieval measures an nDCG@10 of 0.076 on
+- **The embedder's `auto` no longer falls to an English-first model on a mid-size GPU.** When the VRAM budget at load
+  time (the smaller of total VRAM less a margin and free VRAM) was between about 0.55 and 2.2 GB it picked `nomic-embed-text-v1.5`, whose Korean retrieval measures an nDCG@10 of 0.076 on
   Ko-StrategyQA (multilingual-e5-small: 0.754), while a host with no GPU or a larger one got a multilingual model.
   `multilingual-e5-base` (0.765) takes its place in the pool, so every candidate serves the default's languages.
   `nomic-embed-text-v1.5` still loads by name. **Breaking by observation:** on such a host `auto` now loads a different
   model — `multilingual-e5-base` (768 dimensions) with a budget of about 1.1 GB or more, `multilingual-e5-small`
-  (384 dimensions) below that — so vectors stored from the old pick must be re-embedded, and an index sized for 768
-  dimensions refuses the smaller ones.
+  (384 dimensions) below that — so vectors stored from the old pick must be re-embedded. Only the second case changes
+  the dimension; the first returns 768-dimension vectors of a different model, which an index accepts without error.
+  Store `IEmbeddingModel.VectorSpaceRevision` next to the vectors to detect either. Because free VRAM enters the
+  budget, one host can get different `auto` picks from load to load; load a model by name when the vectors are kept.
 - `embedder:auto`: pool `default, multilingual-e5-large, nomic-embed-text-v1.5, entry → default, multilingual-e5-large, multilingual-e5-base, entry` (the entry above).
 
 ### Changed

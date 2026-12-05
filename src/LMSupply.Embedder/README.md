@@ -59,7 +59,7 @@ loadable by their explicit short name (`LocalEmbedder.LoadAsync("multilingual-e5
 | `default` | BAAI/bge-m3 | 1024 | — | 568M params, 100+ languages, 8K context, SOTA multilingual |
 | `entry` | intfloat/multilingual-e5-small | 384 | query/passage | 118M params, 100+ languages, lightweight |
 | `basic` | BAAI/bge-m3 | 1024 | — | The same model as `default` |
-| `multilingual-e5-large` | intfloat/multilingual-e5-large | 1024 | query/passage | 560M params, 100+ languages, highest dense quality (512-token context limit — use `default` for long documents); holds no rung |
+| `multilingual-e5-large` | intfloat/multilingual-e5-large | 1024 | query/passage | 560M params, 100+ languages, on par with bge-m3 in Korean retrieval, ahead on English scientific claims (512-token context limit — use `default` for long documents); holds no rung |
 
 The alias `embeddinggemma-2` loads Google's EmbeddingGemma 2 as a GGUF build (Apache-2.0; 768 dimensions, Matryoshka 128/256/512; ~560MB against ~2.2GB for `default`) and runs a llama-server process. It applies the model's own prompts — `task: search result | query: ` to a query and `title: none | text: ` to a passage (`EmbedQueryAsync` / `EmbedPassageAsync`) — and ranks worse without them. `default` and the other aliases keep resolving to ONNX, so a caller that did not ask for llama-server never gets one.
 
@@ -75,7 +75,7 @@ The alias `embeddinggemma-2` loads Google's EmbeddingGemma 2 as a GGUF build (Ap
 | `e5-base-v2` | 768 | query/passage | 110M params, excellent retrieval, English |
 | `multilingual-e5-small` | 384 | query/passage | 118M params, 100+ languages, compact |
 | `multilingual-e5-base` | 768 | query/passage | 278M params, 100+ languages, quality |
-| `multilingual-e5-large` | 1024 | query/passage | 560M params, 100+ languages, highest quality |
+| `multilingual-e5-large` | 1024 | query/passage | 560M params, 100+ languages, on par with bge-m3 in Korean retrieval, ahead on English scientific claims |
 | `gte-large-en-v1.5` | 1024 | — | 434M params, 8K context, highest accuracy GTE |
 
 "Prefix" marks models fine-tuned with a prefix convention (see

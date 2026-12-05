@@ -27,6 +27,12 @@ public class AutoSelectionTests
     }
 
     [Fact]
+    public void AutoCandidates_AreLargestFirst_SoEveryCandidateIsReachable()
+    {
+        EmbedderModelRegistry.AutoCandidates.Select(m => m.SizeBytes).Should().BeInDescendingOrder();
+    }
+
+    [Fact]
     public void Auto_KeepsTheLanguageRangeOfTheDefault_WhateverTheBudget()
     {
         // auto picks by memory only: a budget must never change which languages the vectors serve. nomic-embed-text-v1.5
