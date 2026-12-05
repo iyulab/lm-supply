@@ -22,8 +22,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
   about 0.55 and 2.2 GB it picked `nomic-embed-text-v1.5`, whose Korean retrieval measures an nDCG@10 of 0.076 on
   Ko-StrategyQA (multilingual-e5-small: 0.754), while a host with no GPU or a larger one got a multilingual model.
   `multilingual-e5-base` (0.765) takes its place in the pool, so every candidate serves the default's languages.
-  `nomic-embed-text-v1.5` still loads by name. **Breaking by observation:** on such a host `auto` now returns
-  768-dimension vectors of a different model; vectors stored from the old pick must be re-embedded.
+  `nomic-embed-text-v1.5` still loads by name. **Breaking by observation:** on such a host `auto` now loads a different
+  model — `multilingual-e5-base` (768 dimensions) with a budget of about 1.1 GB or more, `multilingual-e5-small`
+  (384 dimensions) below that — so vectors stored from the old pick must be re-embedded, and an index sized for 768
+  dimensions refuses the smaller ones.
 - `embedder:auto`: pool `default, multilingual-e5-large, nomic-embed-text-v1.5, entry → default, multilingual-e5-large, multilingual-e5-base, entry` (the entry above).
 
 ### Changed
