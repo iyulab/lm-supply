@@ -29,7 +29,6 @@ await result.SaveAsync("output.png");
 |-------|-------|----------|
 | `default` | LCM-Dreamshaper-V7 | The recommended model; also `basic` and `auto` |
 | `lcm-dreamshaper-v7` | LCM-Dreamshaper-V7 | The same model by its name |
-| `lcm-ssd-1b` | LCM-SSD-1B | A smaller LCM model |
 
 ## Speed and Quality Presets
 

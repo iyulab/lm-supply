@@ -65,35 +65,11 @@ public static class ImageGeneratorModels
     };
 
     /// <summary>
-    /// LCM-SSD-1B - Smaller, faster alternative (1B params).
-    /// </summary>
-    public static ImageGeneratorModelInfo LcmSsd1B { get; } = new()
-    {
-        ModelId = "segmind/LCM-SSD-1B-onnx",
-        AliasName = "lcm-ssd-1b",
-        ModelName = "LCM-SSD-1B",
-        Description = "LCM-SSD-1B: Smaller, faster alternative (1B params)",
-        Architecture = "LCM",
-        Provider = ExecutionProvider.Auto,
-        IsFp16 = false,
-        DefaultWidth = 512,
-        DefaultHeight = 512,
-        // The only guidance recorded for this model is 1.0, so only the steps change between presets.
-        Presets = new Dictionary<ImageGenerationPreset, ImageGenerationSettings>
-        {
-            [ImageGenerationPreset.Fast] = new(2, 1.0f),
-            [ImageGenerationPreset.Balanced] = new(4, 1.0f),
-            [ImageGenerationPreset.Quality] = new(8, 1.0f),
-        }
-    };
-
-    /// <summary>
     /// Gets all built-in models.
     /// </summary>
     public static IReadOnlyList<ImageGeneratorModelInfo> All { get; } =
     [
         LcmDreamshaperV7,       // default
         LcmDreamshaperV7Direct, // lcm-dreamshaper-v7
-        LcmSsd1B                // lcm-ssd-1b
     ];
 }

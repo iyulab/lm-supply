@@ -13,6 +13,7 @@ public sealed class ImageGeneratorModelRegistry : ModelRegistryBase<ImageGenerat
     {
         ["fast"] = "it was a step preset of 'default': load 'default' and set ImageGenerationOptions.Preset = ImageGenerationPreset.Fast",
         ["quality"] = "it was a step preset of 'default': load 'default' and set ImageGenerationOptions.Preset = ImageGenerationPreset.Quality",
+        ["lcm-ssd-1b"] = "its repository (segmind/LCM-SSD-1B-onnx) is not publicly available and the model, an SDXL derivative with two text encoders, does not run in this pipeline; use 'default'",
     };
 
     /// <inheritdoc />

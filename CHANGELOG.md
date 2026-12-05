@@ -52,6 +52,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
     `guidance_scale` the request takes the preset's, not a fixed 4 and 1.0. `GET /v1/images/models` gives `presets`
     (`fast`, `balanced`, `quality`, each with `steps` and `guidance_scale`) in place of `recommended_steps` and
     `recommended_guidance_scale`, and the image page has a Quality choice.
+- **Breaking: the image generator's `lcm-ssd-1b` alias is retired.** Its repository (`segmind/LCM-SSD-1B-onnx`) does
+  not answer an anonymous download, and the model, an SDXL derivative with two text encoders, does not run in this
+  single-encoder pipeline, so the alias could not load. It loads nothing and says so; `ImageGeneratorModels.LcmSsd1B`
+  is removed. Use `default`.
 - The catalog lines of the entry above, one per alias (`docs/CATALOG.md`), each a rename of a model that did not change:
   - `gguf:qwen3-fast: → gguf:entry`; `gguf:qwen3-default: → gguf:basic`; `gguf:qwen3-balanced: → gguf:balanced`; `gguf:qwen3-quality: → gguf:advanced`; `gguf:xlarge: → gguf:frontier`; `gguf:qwen3-large: → gguf:qwen3.6-35b-a3b-q4_k_m`; `gguf:gemma4-fast: → gguf:gemma4-e2b`; `gguf:gemma4-default: → gguf:gemma4-e4b`; `gguf:gemma4-balanced: → gguf:gemma4-e4b-q8_0`; `gguf:gemma4-quality: → gguf:gemma4-26b-a4b`; `gguf:gemma4-large: → gguf:gemma4-31b` (renamed, same model and file).
   - `onnx:fast: Phi-4 Mini → entry (same model)`; `onnx:quality: Phi-4 → advanced, phi-4 (same model)`.
@@ -63,10 +67,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
   - `captioner:fast → captioner:entry`; `captioner:default: gains basic`; `captioner:quality → captioner:florence-2-base`.
   - `ocr-detection:fast → ocr-detection:entry`; `ocr-detection:default: gains basic`; `imagegenerator:default: gains basic`.
   - `synthesizer:fast → synthesizer:ryan`; `synthesizer:quality → synthesizer:amy`.
-  - `image-generator:fast`, `image-generator:quality` retired (the presets of `image-generator:default`, see above); `image-generator:default`, `image-generator:basic`, `image-generator:lcm-dreamshaper-v7`, `image-generator:lcm-ssd-1b`: `RecommendedSteps` and `RecommendedGuidanceScale` become `Presets` (same models).
+  - `image-generator:fast`, `image-generator:quality` retired (the presets of `image-generator:default`, see above); `image-generator:default`, `image-generator:basic`, `image-generator:lcm-dreamshaper-v7`: `RecommendedSteps` and `RecommendedGuidanceScale` become `Presets` (same models); `image-generator:lcm-ssd-1b` retired (see above).
   - `transcriber:large-ko → transcriber:turbo-ko` (the Whisper large-v3-turbo Korean fine-tune; a language alias is `{rung or model name}-{lang}`, and `large` is no longer a name).
   - `gguf:auto`, `embedder:auto`, `reranker:auto`: the pool's members carry their new alias names (`gguf:entry`, `gguf:basic`, `gguf:balanced`, `gguf:advanced`; embedder `entry`, `multilingual-e5-large`) — the same models in the same order.
-  - The snapshots of the domains that record every property gain the `Tier` column; for the entries that hold no rung it is empty and nothing else changed: `transcriber:distil`, `transcriber:english`, `transcriber:medium`, `transcriber:parakeet-tdt`, `synthesizer:british`, `synthesizer:chinese`, `synthesizer:default`, `synthesizer:korean`, `synthesizer:lessac`, `ocr-detection:dbnet-v3`, `ocr-detection:dbnet-v5`, `detector:face`, `detector:plate`, `detector:pose`, `detector:pose-multi`, `detector:pose-quality`, `segmenter:interactive`, `image-generator:default` (gains the `basic` rung: `image-generator:basic`), `image-generator:fast`, `image-generator:quality`, `image-generator:lcm-dreamshaper-v7`, `image-generator:lcm-ssd-1b`.
+  - The snapshots of the domains that record every property gain the `Tier` column; for the entries that hold no rung it is empty and nothing else changed: `transcriber:distil`, `transcriber:english`, `transcriber:medium`, `transcriber:parakeet-tdt`, `synthesizer:british`, `synthesizer:chinese`, `synthesizer:default`, `synthesizer:korean`, `synthesizer:lessac`, `ocr-detection:dbnet-v3`, `ocr-detection:dbnet-v5`, `detector:face`, `detector:plate`, `detector:pose`, `detector:pose-multi`, `detector:pose-quality`, `segmenter:interactive`, `image-generator:default` (gains the `basic` rung: `image-generator:basic`), `image-generator:lcm-dreamshaper-v7` — the image generator's entries also change their presets, and three are retired (the image generator lines above).
 
 ## [0.144.0] - 2026-11-29
 

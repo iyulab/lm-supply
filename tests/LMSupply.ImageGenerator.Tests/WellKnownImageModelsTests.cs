@@ -23,6 +23,7 @@ public class WellKnownImageModelsTests
     [Theory]
     [InlineData("fast", "ImageGenerationPreset.Fast")]
     [InlineData("quality", "ImageGenerationPreset.Quality")]
+    [InlineData("lcm-ssd-1b", "not publicly available")]
     public void Resolve_WithRetiredAlias_LoadsNothingAndSaysWhatReplacedIt(string alias, string hint)
     {
         var act = () => ImageGeneratorModelRegistry.Default.Resolve(alias);
@@ -110,8 +111,7 @@ public class WellKnownImageModelsTests
         aliasNames.Should().Contain("auto");
         aliasNames.Should().Contain("default");
         aliasNames.Should().Contain("lcm-dreamshaper-v7");
-        aliasNames.Should().Contain("lcm-ssd-1b");
-        aliasNames.Should().NotContain(["fast", "quality"]);
+        aliasNames.Should().NotContain(["fast", "quality", "lcm-ssd-1b"]);
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class WellKnownImageModelsTests
         var models = ImageGeneratorModelRegistry.Default.GetAvailableModels();
 
         // Assert
-        models.Select(m => m.ModelId).Distinct().Should().Equal("TheyCallMeHex/LCM-Dreamshaper-V7-ONNX", "segmind/LCM-SSD-1B-onnx");
+        models.Select(m => m.ModelId).Distinct().Should().Equal("TheyCallMeHex/LCM-Dreamshaper-V7-ONNX");
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class WellKnownImageModelsTests
     public void DefaultModels_All_ShouldContainAllModels()
     {
         // Assert
-        ImageGeneratorModels.All.Should().Equal(ImageGeneratorModels.LcmDreamshaperV7, ImageGeneratorModels.LcmDreamshaperV7Direct, ImageGeneratorModels.LcmSsd1B);
+        ImageGeneratorModels.All.Should().Equal(ImageGeneratorModels.LcmDreamshaperV7, ImageGeneratorModels.LcmDreamshaperV7Direct);
     }
 
     [Fact]
