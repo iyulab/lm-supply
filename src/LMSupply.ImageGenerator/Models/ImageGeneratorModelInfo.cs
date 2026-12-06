@@ -23,7 +23,7 @@ public sealed class ImageGeneratorModelInfo : IModelInfoBase
 
     /// <summary>
     /// The rung this model holds on the domain's ladder (<see cref="ModelTier"/>), or <see langword="null"/> when it is
-    /// off the ladder — a variant, a voice or a preset. The rung's name is an alias of the model.
+    /// off the ladder — a model kept by name. The rung's name is an alias of the model.
     /// </summary>
     public ModelTier? Tier { get; init; }
 
@@ -63,14 +63,11 @@ public sealed class ImageGeneratorModelInfo : IModelInfoBase
     public required int DefaultHeight { get; init; }
 
     /// <summary>
-    /// Recommended number of inference steps.
+    /// The steps and guidance scale each <see cref="ImageGenerationPreset"/> stands for on this model — what
+    /// <see cref="ImageGenerationOptions.Preset"/> generates with when the request gives no steps or guidance of its own.
+    /// Every preset is present.
     /// </summary>
-    public required int RecommendedSteps { get; init; }
-
-    /// <summary>
-    /// Recommended guidance scale.
-    /// </summary>
-    public required float RecommendedGuidanceScale { get; init; }
+    public required IReadOnlyDictionary<ImageGenerationPreset, ImageGenerationSettings> Presets { get; init; }
 
     /// <summary>
     /// Total size of model files in bytes.

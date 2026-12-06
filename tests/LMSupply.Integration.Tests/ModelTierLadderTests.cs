@@ -11,7 +11,7 @@ namespace LMSupply.Integration.Tests;
 /// </summary>
 public class ModelTierLadderTests
 {
-    // The size adjectives are not aliases. The image generator's two are step-count presets of one model, not rungs.
+    // The size adjectives are not aliases — in the image generator neither: speed is ImageGenerationOptions.Preset there.
     private static readonly string[] RetiredAdjectives = ["fast", "quality", "large", "xlarge"];
 
     private static void CheckLadder<T>(string domain, ModelRegistryBase<T> registry) where T : class, IModelInfoBase
@@ -25,11 +25,8 @@ public class ModelTierLadderTests
             rung.Model.Tier.Should().Be(rung.Tier);
         }
 
-        if (domain != "imagegenerator")
-        {
-            registry.GetAliases().Where(a => a.Kind == AliasKind.System).Select(a => a.Name)
-                .Should().NotContain(RetiredAdjectives, $"{domain}: a size adjective names no rung and no model");
-        }
+        registry.GetAliases().Where(a => a.Kind == AliasKind.System).Select(a => a.Name)
+            .Should().NotContain(RetiredAdjectives, $"{domain}: a size adjective names no rung and no model");
 
         // `default` is the basic rung wherever the domain has one.
         if (tiers.Any(t => t.Tier == ModelTier.Basic) && registry.TryResolve("default", out var defaultModel))

@@ -34,12 +34,18 @@ public sealed record ImageGenerationRequest
     public string ResponseFormat { get; init; } = "b64_json";
 
     /// <summary>
-    /// Number of inference steps (2-8 for LCM).
+    /// The OpenAI image API's quality, read as a preset of the model: low (fewer steps), medium, standard or auto
+    /// (the model's usual settings, also when absent), high or hd (more steps). Any other value is refused.
+    /// </summary>
+    public string? Quality { get; init; }
+
+    /// <summary>
+    /// Number of inference steps (2-8 for LCM). When absent, the steps of the preset <see cref="Quality"/> selects.
     /// </summary>
     public int? Steps { get; init; }
 
     /// <summary>
-    /// Guidance scale for classifier-free guidance.
+    /// Guidance scale for classifier-free guidance. When absent, the guidance of the preset <see cref="Quality"/> selects.
     /// </summary>
     [JsonPropertyName("guidance_scale")]
     public float? GuidanceScale { get; init; }

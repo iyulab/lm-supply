@@ -39,6 +39,11 @@ public static class ImageEndpoints
                     return ApiHelper.Error($"Image dimensions must be between 64 and 2048. Got {width}x{height}.");
                 }
 
+                if (!TryParsePreset(request.Quality, out var preset))
+                {
+                    return ApiHelper.Error(QualityError(request.Quality));
+                }
+
                 var modelId = request.Model ?? "default";
                 await using var scope = await manager.GetImageGeneratorAsync(modelId, ct);
 
@@ -52,8 +57,9 @@ public static class ImageEndpoints
                     {
                         Width = width,
                         Height = height,
-                        Steps = request.Steps ?? 4,
-                        GuidanceScale = request.GuidanceScale ?? 1.0f,
+                        Preset = preset,
+                        Steps = request.Steps,
+                        GuidanceScale = request.GuidanceScale,
                         Seed = request.Seed.HasValue ? request.Seed.Value + i : (int?)null,
                         NegativePrompt = request.NegativePrompt
                     };
@@ -121,6 +127,11 @@ public static class ImageEndpoints
                     return ApiHelper.Error($"Image dimensions must be between 64 and 2048. Got {width}x{height}.");
                 }
 
+                if (!TryParsePreset(request.Quality, out var preset))
+                {
+                    return ApiHelper.Error(QualityError(request.Quality));
+                }
+
                 var modelId = request.Model ?? "default";
                 await using var scope = await manager.GetImageGeneratorAsync(modelId, ct);
 
@@ -128,8 +139,9 @@ public static class ImageEndpoints
                 {
                     Width = width,
                     Height = height,
-                    Steps = request.Steps ?? 4,
-                    GuidanceScale = request.GuidanceScale ?? 1.0f,
+                    Preset = preset,
+                    Steps = request.Steps,
+                    GuidanceScale = request.GuidanceScale,
                     Seed = request.Seed,
                     NegativePrompt = request.NegativePrompt
                 };
@@ -187,6 +199,9 @@ public static class ImageEndpoints
                 var responseFormat = form["response_format"].FirstOrDefault() ?? "b64_json";
                 var sizeStr = form["size"].FirstOrDefault();
                 var (width, height) = ParseSize(sizeStr);
+                var quality = form["quality"].FirstOrDefault();
+                if (!TryParsePreset(quality, out var preset))
+                    return ApiHelper.Error(QualityError(quality));
 
                 await using var scope = await manager.GetImageGeneratorAsync(modelId, ct);
 
@@ -194,8 +209,7 @@ public static class ImageEndpoints
                 {
                     Width = width,
                     Height = height,
-                    Steps = 4,
-                    GuidanceScale = 1.0f
+                    Preset = preset
                 };
 
                 var result = await scope.Model.GenerateAsync(prompt, options, ct);
@@ -251,6 +265,9 @@ public static class ImageEndpoints
                 var responseFormat = form["response_format"].FirstOrDefault() ?? "b64_json";
                 var sizeStr = form["size"].FirstOrDefault();
                 var (width, height) = ParseSize(sizeStr);
+                var quality = form["quality"].FirstOrDefault();
+                if (!TryParsePreset(quality, out var preset))
+                    return ApiHelper.Error(QualityError(quality));
 
                 await using var scope = await manager.GetImageGeneratorAsync(modelId, ct);
 
@@ -258,8 +275,7 @@ public static class ImageEndpoints
                 {
                     Width = width,
                     Height = height,
-                    Steps = 4,
-                    GuidanceScale = 1.0f
+                    Preset = preset
                 };
 
                 var result = await scope.Model.GenerateAsync(prompt, options, ct);
@@ -310,8 +326,9 @@ public static class ImageEndpoints
                 {
                     id = info.AliasName,
                     repo_id = info.ModelId,
-                    recommended_steps = info.RecommendedSteps,
-                    recommended_guidance_scale = info.RecommendedGuidanceScale
+                    presets = info.Presets.ToDictionary(
+                        p => p.Key.ToString().ToLowerInvariant(),
+                        p => new { steps = p.Value.Steps, guidance_scale = p.Value.GuidanceScale })
                 };
             }).ToList();
 
@@ -319,9 +336,36 @@ public static class ImageEndpoints
         })
         .WithName("ListImageModels")
         .WithSummary("List available image generation models")
-        .WithDescription("Returns a list of available model aliases and their recommended settings.")
+        .WithDescription("Returns the available model aliases and the steps and guidance scale of each preset (fast, balanced, quality) on each.")
         .Produces(200);
     }
+
+    /// <summary>
+    /// Reads the OpenAI image API's <c>quality</c> as a preset: <c>low</c> is <see cref="ImageGenerationPreset.Fast"/>;
+    /// <c>medium</c>, <c>standard</c>, <c>auto</c> or none is <see cref="ImageGenerationPreset.Balanced"/>; <c>high</c> or
+    /// <c>hd</c> is <see cref="ImageGenerationPreset.Quality"/>. Any other value is refused.
+    /// </summary>
+    internal static bool TryParsePreset(string? quality, out ImageGenerationPreset preset)
+    {
+        switch (quality?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "auto" or "medium" or "standard":
+                preset = ImageGenerationPreset.Balanced;
+                return true;
+            case "low":
+                preset = ImageGenerationPreset.Fast;
+                return true;
+            case "high" or "hd":
+                preset = ImageGenerationPreset.Quality;
+                return true;
+            default:
+                preset = default;
+                return false;
+        }
+    }
+
+    private static string QualityError(string? quality) =>
+        $"'quality' must be one of low, medium, high, standard, hd or auto. Got '{quality}'.";
 
     private static (int width, int height) ParseSize(string? size)
     {

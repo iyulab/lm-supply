@@ -11,8 +11,8 @@ Every domain's catalog is a ladder of up to five rungs — `entry`, `basic`, `ba
 (`ModelTier`), ordered by capability and cost — and the name of a rung is an alias of its model in that domain's
 registry: `LocalEmbedder.LoadAsync("entry")`, `LocalTranscriber.LoadAsync("frontier")`, `LocalGenerator.LoadAsync("gguf:balanced")`.
 
-- **A rung names one distinct model.** Presets of one model (the image generator's step counts), voices and language
-  variants are not rungs. A domain fills only the rungs it has a model for; `registry.GetTiers()` lists them and
+- **A rung names one distinct model.** Presets of one model (the image generator's steps, which are
+  `ImageGenerationOptions.Preset`, not names), voices and language variants are not rungs. A domain fills only the rungs it has a model for; `registry.GetTiers()` lists them and
   `ResolveTier(tier, TierFallback.Lower | Higher)` takes the nearest one when the caller asks for that. An absent rung
   is `ModelNotFoundException` naming the rungs the domain holds — never a neighbour.
 - **A rung's name carries no model family or generation**, so it stays right when the catalog moves to a newer model:

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using LMSupply.Hardware;
 
 namespace LMSupply.ImageGenerator.Models;
 
@@ -8,6 +7,18 @@ namespace LMSupply.ImageGenerator.Models;
 /// </summary>
 public sealed class ImageGeneratorModelRegistry : ModelRegistryBase<ImageGeneratorModelInfo>
 {
+    // COMPAT(remove-after: 0.150.0) — names retired in 0.145.0. They load nothing; the hint tells the person who typed one
+    // what replaced it.
+    private static readonly Dictionary<string, string> _retiredAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fast"] = "it was a step preset of 'default': load 'default' and set ImageGenerationOptions.Preset = ImageGenerationPreset.Fast",
+        ["quality"] = "it was a step preset of 'default': load 'default' and set ImageGenerationOptions.Preset = ImageGenerationPreset.Quality",
+        ["lcm-ssd-1b"] = "its repository (segmind/LCM-SSD-1B-onnx) is not publicly available and the model, an SDXL derivative with two text encoders, does not run in this pipeline; use 'default'",
+    };
+
+    /// <inheritdoc />
+    protected override IReadOnlyDictionary<string, string> RetiredAliases => _retiredAliases;
+
     /// <summary>
     /// Gets the default registry instance with built-in models.
     /// </summary>
@@ -28,28 +39,13 @@ public sealed class ImageGeneratorModelRegistry : ModelRegistryBase<ImageGenerat
         : base(systemModels) { }
 
     /// <summary>
-    /// Gets the optimal model based on current hardware profile.
-    /// Uses PerformanceTier to select appropriate model configuration.
+    /// <c>auto</c> is the default model: the domain has one model that runs here, and how fast it generates is the request's
+    /// <see cref="ImageGenerationOptions.Preset"/>, not the hardware's (a slow machine asks for
+    /// <see cref="ImageGenerationPreset.Fast"/>).
     /// </summary>
-    /// <remarks>
-    /// Tier mapping:
-    /// - Low:    LCM-Dreamshaper-V7 Fast (2 steps)
-    /// - Medium: LCM-Dreamshaper-V7 Default (4 steps)
-    /// - High:   LCM-Dreamshaper-V7 Quality (8 steps)
-    /// - Ultra:  LCM-Dreamshaper-V7 Quality (8 steps)
-    /// </remarks>
     protected override ImageGeneratorModelInfo GetAutoModel()
     {
-        var tier = HardwareProfile.Current.Tier;
-        Trace.TraceInformation($"[ImageGeneratorModelRegistry] Auto-selecting model for tier: {tier}");
-
-        var model = tier switch
-        {
-            PerformanceTier.Ultra or PerformanceTier.High => ImageGeneratorModels.LcmDreamshaperV7Quality,
-            PerformanceTier.Medium => ImageGeneratorModels.LcmDreamshaperV7,
-            _ => ImageGeneratorModels.LcmDreamshaperV7Fast
-        };
-
+        var model = ImageGeneratorModels.Default;
         return new ImageGeneratorModelInfo
         {
             ModelId = model.ModelId,
@@ -61,8 +57,7 @@ public sealed class ImageGeneratorModelRegistry : ModelRegistryBase<ImageGenerat
             IsFp16 = model.IsFp16,
             DefaultWidth = model.DefaultWidth,
             DefaultHeight = model.DefaultHeight,
-            RecommendedSteps = model.RecommendedSteps,
-            RecommendedGuidanceScale = model.RecommendedGuidanceScale
+            Presets = model.Presets
         };
     }
 
@@ -87,8 +82,8 @@ public sealed class ImageGeneratorModelRegistry : ModelRegistryBase<ImageGenerat
             IsFp16 = false,
             DefaultWidth = 512,
             DefaultHeight = 512,
-            RecommendedSteps = 4,
-            RecommendedGuidanceScale = 1.0f
+            // A model this library does not list is taken for an LCM like the default one, with its presets.
+            Presets = ImageGeneratorModels.LcmDreamshaperV7Presets
         };
     }
 
@@ -98,10 +93,6 @@ public sealed class ImageGeneratorModelRegistry : ModelRegistryBase<ImageGenerat
     /// </summary>
     internal static ModelDefinition ToModelDefinition(ImageGeneratorModelInfo info)
     {
-        return new ModelDefinition(
-            info.ModelId,
-            info.ModelName,
-            info.RecommendedSteps,
-            info.RecommendedGuidanceScale);
+        return new ModelDefinition(info.ModelId, info.ModelName, info.Presets);
     }
 }

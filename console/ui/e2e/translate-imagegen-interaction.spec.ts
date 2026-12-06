@@ -128,14 +128,21 @@ test.describe('ImageGenerate — deeper UI', () => {
     await expect(page.getByText('Your generated image will appear here')).toBeVisible();
   });
 
-  // Model and size selects are in same row (grid layout)
-  test('model and size selects are in a grid layout', async ({ page }) => {
-    const gridRow = page.locator('.grid.grid-cols-2.gap-4');
+  // Model, quality and size selects are in same row (grid layout)
+  test('model, quality and size selects are in a grid layout', async ({ page }) => {
+    const gridRow = page.locator('.grid.grid-cols-3.gap-4');
     await expect(gridRow.first()).toBeVisible();
 
-    // Both selects within the grid
+    // All three selects within the grid
     const selects = gridRow.first().locator('select');
-    expect(await selects.count()).toBe(2);
+    expect(await selects.count()).toBe(3);
+  });
+
+  // Quality defaults to the model's balanced preset
+  test('default quality is balanced', async ({ page }) => {
+    const qualitySelect = page.locator('select').nth(1); // Second select is quality
+    expect(await qualitySelect.inputValue()).toBe('medium');
+    expect(await qualitySelect.locator('option').allTextContents()).toEqual(['Fast', 'Balanced', 'Quality']);
   });
 
   // Generate button shows icon and text
@@ -146,7 +153,7 @@ test.describe('ImageGenerate — deeper UI', () => {
 
   // Default size is 512x512
   test('default size is 512x512', async ({ page }) => {
-    const sizeSelect = page.locator('select').nth(1); // Second select is size
+    const sizeSelect = page.locator('select').nth(2); // Third select is size
     const value = await sizeSelect.inputValue();
     expect(value).toBe('512x512');
   });

@@ -391,7 +391,8 @@ public static class LocalOcr
         }
 
         throw new ModelNotFoundException(
-            $"Unknown detection model '{modelIdOrPath}'. Use GetAvailableDetectionModels() to list available models, or provide a HuggingFace repo ID.",
+            $"Unknown detection model '{modelIdOrPath}'. {(OcrDetectionModelRegistry.Default.DescribeRetiredAlias(modelIdOrPath) is { } retired ? retired + " " : "")}" +
+            "Use GetAvailableDetectionModels() to list available models, or provide a HuggingFace repo ID.",
             modelIdOrPath);
     }
 

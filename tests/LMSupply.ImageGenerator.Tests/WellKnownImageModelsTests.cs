@@ -10,27 +10,52 @@ public class WellKnownImageModelsTests
 
     [Theory]
     [InlineData("default")]
-    [InlineData("fast")]
-    [InlineData("quality")]
     [InlineData("lcm-dreamshaper-v7")]
-    [InlineData("lcm-ssd-1b")]
-    public void Resolve_WithKnownAlias_ReturnsModelInfo(string alias)
+    [InlineData("auto")]
+    public void Resolve_WithKnownAlias_ReturnsModelWithEveryPreset(string alias)
     {
-        // Act
         var result = ImageGeneratorModelRegistry.Default.Resolve(alias);
 
-        // Assert
-        result.Should().NotBeNull();
-        result.ModelId.Should().NotBeNullOrEmpty();
-        result.RecommendedSteps.Should().BeInRange(1, 10);
-        result.RecommendedGuidanceScale.Should().BeInRange(0.5f, 5f);
+        result.ModelId.Should().Be("TheyCallMeHex/LCM-Dreamshaper-V7-ONNX");
+        result.Presets.Keys.Should().BeEquivalentTo(Enum.GetValues<ImageGenerationPreset>());
+    }
+
+    [Theory]
+    [InlineData("fast", "ImageGenerationPreset.Fast")]
+    [InlineData("quality", "ImageGenerationPreset.Quality")]
+    [InlineData("lcm-ssd-1b", "not publicly available")]
+    public void Resolve_WithRetiredAlias_LoadsNothingAndSaysWhatReplacedIt(string alias, string hint)
+    {
+        var act = () => ImageGeneratorModelRegistry.Default.Resolve(alias);
+
+        act.Should().Throw<ModelNotFoundException>().WithMessage($"*'{alias}' is no longer an alias*{hint}*");
+    }
+
+    [Fact]
+    public void Presets_OfTheDefaultModel_GoFromFewerToMoreSteps()
+    {
+        var presets = ImageGeneratorModelRegistry.Default.Resolve("default").Presets;
+
+        presets[ImageGenerationPreset.Fast].Should().Be(new ImageGenerationSettings(2, 1.0f));
+        presets[ImageGenerationPreset.Balanced].Should().Be(new ImageGenerationSettings(4, 1.0f));
+        presets[ImageGenerationPreset.Quality].Should().Be(new ImageGenerationSettings(8, 1.5f));
+    }
+
+    [Fact]
+    public void Presets_CannotBeChangedThroughTheSharedInstance()
+    {
+        // Every model info of LCM-Dreamshaper-V7 shares one presets instance; a write through a cast would change them all.
+        var presets = (IDictionary<ImageGenerationPreset, ImageGenerationSettings>)ImageGeneratorModels.Default.Presets;
+
+        var act = () => presets[ImageGenerationPreset.Fast] = new ImageGenerationSettings(50, 9f);
+
+        act.Should().Throw<NotSupportedException>();
     }
 
     [Theory]
     [InlineData("Default")]
     [InlineData("DEFAULT")]
-    [InlineData("Fast")]
-    [InlineData("FAST")]
+    [InlineData("LCM-Dreamshaper-V7")]
     public void Resolve_CaseInsensitive_ReturnsModelInfo(string alias)
     {
         // Act
@@ -51,8 +76,7 @@ public class WellKnownImageModelsTests
 
         // Assert
         result.ModelId.Should().Be(repoId);
-        result.RecommendedSteps.Should().Be(4);
-        result.RecommendedGuidanceScale.Should().Be(1.0f);
+        result.Presets.Should().BeSameAs(ImageGeneratorModels.LcmDreamshaperV7.Presets);
     }
 
     [Fact]
@@ -66,15 +90,14 @@ public class WellKnownImageModelsTests
     }
 
     [Fact]
-    public void TryResolve_WithAutoAlias_ReturnsHardwareAdaptive()
+    public void TryResolve_WithAutoAlias_IsTheDefaultModel()
     {
-        // Act
         var result = ImageGeneratorModelRegistry.Default.TryResolve("auto", out var modelInfo);
 
-        // Assert
         result.Should().BeTrue();
-        modelInfo.Should().NotBeNull();
         modelInfo!.AliasName.Should().Be("auto");
+        modelInfo.ModelId.Should().Be(ImageGeneratorModels.Default.ModelId);
+        modelInfo.Presets.Should().BeSameAs(ImageGeneratorModels.Default.Presets);
     }
 
     [Fact]
@@ -87,10 +110,8 @@ public class WellKnownImageModelsTests
         var aliasNames = aliases.Select(a => a.Name).ToList();
         aliasNames.Should().Contain("auto");
         aliasNames.Should().Contain("default");
-        aliasNames.Should().Contain("fast");
-        aliasNames.Should().Contain("quality");
         aliasNames.Should().Contain("lcm-dreamshaper-v7");
-        aliasNames.Should().Contain("lcm-ssd-1b");
+        aliasNames.Should().NotContain(["fast", "quality", "lcm-ssd-1b"]);
     }
 
     [Fact]
@@ -100,31 +121,7 @@ public class WellKnownImageModelsTests
         var models = ImageGeneratorModelRegistry.Default.GetAvailableModels();
 
         // Assert
-        models.Should().NotBeEmpty();
-        // 5 entries total, but some share the same ModelId (only unique IDs)
-        models.Select(m => m.ModelId).Distinct().Should().HaveCountGreaterThanOrEqualTo(2);
-    }
-
-    [Fact]
-    public void DefaultAlias_HasOptimalSettings()
-    {
-        // Act
-        var result = ImageGeneratorModelRegistry.Default.Resolve("default");
-
-        // Assert
-        result.RecommendedSteps.Should().Be(4);
-        result.RecommendedGuidanceScale.Should().Be(1.0f);
-    }
-
-    [Fact]
-    public void FastAlias_HasFewerSteps()
-    {
-        // Act
-        var fast = ImageGeneratorModelRegistry.Default.Resolve("fast");
-        var defaultModel = ImageGeneratorModelRegistry.Default.Resolve("default");
-
-        // Assert
-        fast.RecommendedSteps.Should().BeLessThanOrEqualTo(defaultModel.RecommendedSteps);
+        models.Select(m => m.ModelId).Distinct().Should().Equal("TheyCallMeHex/LCM-Dreamshaper-V7-ONNX");
     }
 
     [Fact]
@@ -146,12 +143,7 @@ public class WellKnownImageModelsTests
     public void DefaultModels_All_ShouldContainAllModels()
     {
         // Assert
-        ImageGeneratorModels.All.Should().HaveCount(5);
-        ImageGeneratorModels.All.Should().Contain(ImageGeneratorModels.LcmDreamshaperV7);
-        ImageGeneratorModels.All.Should().Contain(ImageGeneratorModels.LcmDreamshaperV7Fast);
-        ImageGeneratorModels.All.Should().Contain(ImageGeneratorModels.LcmDreamshaperV7Quality);
-        ImageGeneratorModels.All.Should().Contain(ImageGeneratorModels.LcmDreamshaperV7Direct);
-        ImageGeneratorModels.All.Should().Contain(ImageGeneratorModels.LcmSsd1B);
+        ImageGeneratorModels.All.Should().Equal(ImageGeneratorModels.LcmDreamshaperV7, ImageGeneratorModels.LcmDreamshaperV7Direct);
     }
 
     [Fact]
@@ -184,14 +176,14 @@ public class WellKnownImageModelsTests
         // Assert
         def.RepoId.Should().Be(info.ModelId);
         def.FriendlyName.Should().Be(info.ModelName);
-        def.RecommendedSteps.Should().Be(info.RecommendedSteps);
-        def.RecommendedGuidanceScale.Should().Be(info.RecommendedGuidanceScale);
+        def.Presets.Should().BeSameAs(info.Presets);
     }
 
     [Theory]
     [InlineData("default", true)]
-    [InlineData("fast", true)]
-    [InlineData("quality", true)]
+    [InlineData("lcm-dreamshaper-v7", true)]
+    [InlineData("fast", false)]
+    [InlineData("quality", false)]
     [InlineData("unknown-model", false)]
     [InlineData("owner/repo", false)]
     public void GetAliases_ContainsAlias_ReturnsExpected(string input, bool expected)

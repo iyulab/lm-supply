@@ -465,6 +465,7 @@ export const api = {
         prompt: request.prompt,
         model: request.model,
         size: request.size,
+        quality: request.quality,
         steps: request.steps,
         guidance_scale: request.guidance_scale,
         seed: request.seed,

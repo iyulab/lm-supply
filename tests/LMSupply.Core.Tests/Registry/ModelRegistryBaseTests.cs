@@ -332,4 +332,31 @@ public class ModelRegistryBaseTests
         registry.RegisterAlias("my-model", "org/model-b");
         registry.Resolve("my-model").Id.Should().Be("org/model-b");
     }
+
+    private static TestModelRegistry CreateRegistryWithRetiredName() => new(
+        [new TestModelInfo { Id = "org/model-a", AliasName = "default", Description = "Default model" }],
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["old-name"] = "it is now 'default'" });
+
+    [Fact]
+    public void UserAlias_ToARetiredName_ResolvesNothingAndSaysWhatReplacedIt()
+    {
+        // A retired name loads nothing; a user alias pointing at one must not turn it into a fallback download.
+        var registry = CreateRegistryWithRetiredName();
+        registry.RegisterAlias("mine", "old-name");
+
+        registry.TryResolve("mine", out _).Should().BeFalse();
+        var act = () => registry.Resolve("mine");
+        act.Should().Throw<ModelNotFoundException>().WithMessage("*'mine' points at 'old-name'*no longer an alias; it is now 'default'*");
+        registry.DescribeRetiredAlias("mine").Should().Contain("'mine' points at 'old-name'").And.Contain("it is now 'default'");
+    }
+
+    [Fact]
+    public void UserAlias_ToAnUnlistedName_StillResolvesToItsTarget()
+    {
+        var registry = CreateRegistryWithRetiredName();
+        registry.RegisterAlias("mine", "org/unlisted");
+
+        registry.Resolve("mine").Id.Should().Be("org/unlisted");
+        registry.DescribeRetiredAlias("mine").Should().BeNull();
+    }
 }
