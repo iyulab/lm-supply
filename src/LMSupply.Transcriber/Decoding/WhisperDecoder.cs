@@ -456,7 +456,9 @@ internal sealed class WhisperDecoder
     /// Whisper's temperature fallback: decodes at <see cref="TranscribeOptions.Temperature"/>, and while
     /// the result fails <see cref="NeedsFallback"/> decodes again at a temperature raised by
     /// <see cref="TranscribeOptions.TemperatureIncrementOnFallback"/>, up to 1.0. Returns the first result
-    /// that passes, or the last attempt's. Takes the single decode as a delegate so the loop can be
+    /// that passes. When every attempt fails, it returns the best of them (<see cref="IsBetterFailure"/>),
+    /// not the last: the last attempt is the one decoded at temperature 1.0, a near-random draw that is
+    /// usually the worst of the lot. Takes the single decode as a delegate so the loop can be
     /// exercised without an ONNX session.
     /// </summary>
     internal static async Task<DecodingResult> DecodeWithFallbackAsync(
@@ -467,16 +469,27 @@ internal sealed class WhisperDecoder
         var start = options?.Temperature ?? 0f;
         var increment = options?.TemperatureIncrementOnFallback ?? DefaultTemperatureIncrement;
 
+        DecodingResult? best = null;
         for (var attempt = 0; ; attempt++)
         {
             // From the start value each time, so rounding does not accumulate across attempts.
             var temperature = start + attempt * increment;
             var result = await decodeAt(temperature, cancellationToken).ConfigureAwait(false);
 
-            var next = start + (attempt + 1) * increment;
-            if (!NeedsFallback(result, options) || increment <= 0 || next > MaxFallbackTemperature)
+            if (!NeedsFallback(result, options))
             {
                 return result;
+            }
+
+            if (best is null || IsBetterFailure(result, best, options))
+            {
+                best = result;
+            }
+
+            var next = start + (attempt + 1) * increment;
+            if (increment <= 0 || next > MaxFallbackTemperature)
+            {
+                return best;
             }
 
             Trace.TraceInformation(
@@ -484,6 +497,24 @@ internal sealed class WhisperDecoder
                 $"(compression {result.CompressionRatio:0.00}, avg log-prob {result.AvgLogProb:0.00}); " +
                 $"decoding again at {next:0.0#}.");
         }
+    }
+
+    /// <summary>
+    /// Which of two failed attempts to keep: one whose text is not over the compression threshold beats
+    /// one that is (a repetition loop scores a high log-probability), then the higher average
+    /// log-probability wins; a tie keeps the earlier, lower-temperature attempt.
+    /// </summary>
+    private static bool IsBetterFailure(DecodingResult candidate, DecodingResult current, TranscribeOptions? options)
+    {
+        var compressionThreshold = options?.CompressionRatioThreshold ?? 2.4f;
+        var candidateRepeats = candidate.CompressionRatio > compressionThreshold;
+        var currentRepeats = current.CompressionRatio > compressionThreshold;
+        if (candidateRepeats != currentRepeats)
+        {
+            return !candidateRepeats;
+        }
+
+        return (candidate.AvgLogProb ?? float.NegativeInfinity) > (current.AvgLogProb ?? float.NegativeInfinity);
     }
 
     /// <summary>
