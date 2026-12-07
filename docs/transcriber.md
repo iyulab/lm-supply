@@ -154,8 +154,10 @@ temperature raised by `TemperatureIncrementOnFallback`, up to 1.0 — Whisper's 
 - **too unsure**: its tokens average below `LogProbThreshold` (-1.0) log-probability.
 
 A window that looks like silence (no-speech probability above `NoSpeechThreshold` and low
-log-probability) is not decoded again. The first attempt that passes is kept, otherwise the last.
-Segments still above `CompressionRatioThreshold` after the last attempt are dropped.
+log-probability) is not decoded again. The first attempt that passes is kept. When none
+passes, the best one is: an attempt that is not too repetitive before one that is, then the highest
+average log-probability, then the earlier. Segments of the kept attempt still above
+`CompressionRatioThreshold` are dropped.
 
 ```csharp
 var options = new TranscribeOptions

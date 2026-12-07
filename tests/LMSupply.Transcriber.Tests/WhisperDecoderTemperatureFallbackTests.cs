@@ -66,13 +66,51 @@ public class WhisperDecoderTemperatureFallbackTests
     }
 
     [Fact]
-    public async Task WhenEveryAttemptFails_TheLastIsKept_AtTemperatureOne()
+    public async Task WhenEveryAttemptFails_EveryTemperatureIsTried_UpToOne()
     {
-        var (result, temperatures) = await RunAsync(new TranscribeOptions(), Repetitive);
+        var (_, temperatures) = await RunAsync(new TranscribeOptions(), Repetitive);
 
         temperatures.Should().HaveCount(6, "0.0, 0.2, 0.4, 0.6, 0.8 and 1.0");
         temperatures[^1].Should().BeApproximately(1f, 1e-5f);
-        result.Temperature.Should().BeApproximately(1f, 1e-5f);
+    }
+
+    [Fact]
+    public async Task WhenEveryAttemptFails_TheBestScoredIsKept_NotTheLastDraw()
+    {
+        // The greedy attempt is the least unsure; the random draw at 1.0 is the worst.
+        var (result, temperatures) = await RunAsync(
+            new TranscribeOptions(),
+            Result(compression: 1.2f, avgLogProb: -1.4f),
+            Result(compression: 1.3f, avgLogProb: -2.0f),
+            Result(compression: 1.3f, avgLogProb: -2.9f),
+            Result(compression: 1.3f, avgLogProb: -1.9f),
+            Result(compression: 1.3f, avgLogProb: -2.2f),
+            Result(compression: 1.3f, avgLogProb: -2.5f));
+
+        temperatures.Should().HaveCount(6);
+        result.AvgLogProb.Should().Be(-1.4f);
+        result.Temperature.Should().Be(0f);
+    }
+
+    [Fact]
+    public async Task WhenEveryAttemptFails_AnAttemptThatDoesNotRepeat_BeatsOneThatLoops()
+    {
+        // A repetition loop has a high log-probability; it must not win over text that does not loop.
+        var (result, _) = await RunAsync(
+            new TranscribeOptions(),
+            Result(compression: 6.4f, avgLogProb: -0.1f),
+            Result(compression: 1.3f, avgLogProb: -1.8f),
+            Result(compression: 6.4f, avgLogProb: -0.2f));
+
+        result.AvgLogProb.Should().Be(-1.8f);
+    }
+
+    [Fact]
+    public async Task WhenEveryAttemptFailsEqually_TheEarlierIsKept()
+    {
+        var (result, _) = await RunAsync(new TranscribeOptions(), Repetitive);
+
+        result.Temperature.Should().Be(0f);
     }
 
     [Fact]
