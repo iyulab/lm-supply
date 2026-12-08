@@ -28,24 +28,24 @@ public class ImageGeneratorFunctionalTests
 
     [Fact]
     [Trait("Axis", "Loading")]
-    public async Task L_FastAlias_LoadsSuccessfully()
+    public async Task L_RetiredPresetAlias_LoadsNothingAndNamesThePreset()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        var act = async () => await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
 
-        model.ModelId.Should().NotBeNullOrEmpty();
+        await act.Should().ThrowAsync<LMSupply.Exceptions.ModelNotFoundException>().WithMessage("*ImageGenerationPreset.Fast*");
     }
 
     [Fact]
     [Trait("Axis", "Loading")]
     public async Task L_GetModelInfo_ReturnsValidInfo()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var info = model.GetModelInfo();
         info.Should().NotBeNull();
         info!.ModelId.Should().NotBeNullOrEmpty();
         info.Architecture.Should().NotBeNullOrEmpty();
-        info.RecommendedSteps.Should().BeGreaterThan(0);
+        info.Presets.Keys.Should().BeEquivalentTo(Enum.GetValues<ImageGenerationPreset>());
     }
 
     [Fact]
@@ -56,8 +56,7 @@ public class ImageGeneratorFunctionalTests
 
         aliases.Should().NotBeEmpty();
         aliases.Should().Contain("default");
-        aliases.Should().Contain("fast");
-        aliases.Should().Contain("quality");
+        aliases.Should().NotContain(["fast", "quality"]);
     }
 
     [Fact]
@@ -82,7 +81,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Loading")]
     public async Task L_WarmupAsync_CompletesWithoutError()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         await model.WarmupAsync(TestContext.Current.CancellationToken);
         // No exception = success
@@ -92,7 +91,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Loading")]
     public async Task L_EstimatedMemoryBytes_IsPositive()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         model.EstimatedMemoryBytes.Should().NotBeNull();
         model.EstimatedMemoryBytes!.Value.Should().BeGreaterThan(0);
@@ -104,7 +103,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Inference")]
     public async Task I_BasicGeneration_ReturnsImage()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("A red circle on white background", new ImageGenerationOptions { Steps = 2, Seed = 42 }, TestContext.Current.CancellationToken);
 
@@ -120,7 +119,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Inference")]
     public async Task I_GenerationTime_IsPositive()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("sunset", new ImageGenerationOptions { Steps = 2, Seed = 42 }, TestContext.Current.CancellationToken);
 
@@ -131,7 +130,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Inference")]
     public async Task I_BatchGeneration_ReturnsMultipleImages()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var results = await model.GenerateBatchAsync("mountains", count: 2, new ImageGenerationOptions { Steps = 2, Seed = 100 }, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -147,7 +146,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Inference")]
     public async Task I_StreamingGeneration_YieldsSteps()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var steps = new List<GenerationStep>();
         await foreach (var step in model.GenerateStreamingAsync("forest", new ImageGenerationOptions { Steps = 2, Seed = 42 }, TestContext.Current.CancellationToken))
@@ -169,7 +168,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Inference")]
     public async Task I_NegativePrompt_ExecutesWithoutError()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("A beautiful landscape", new ImageGenerationOptions
             {
@@ -230,7 +229,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_OutputIsPng_HasPngSignature()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("test image", new ImageGenerationOptions { Steps = 2, Seed = 42 }, TestContext.Current.CancellationToken);
 
@@ -246,7 +245,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_SeedReproducibility_SameResultsForSameSeed()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var options = new ImageGenerationOptions { Steps = 2, Seed = 42 };
         var result1 = await model.GenerateAsync("cat", options, TestContext.Current.CancellationToken);
@@ -262,7 +261,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_CustomDimensions_MatchesRequestedSize()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("test", new ImageGenerationOptions
             {
@@ -280,7 +279,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_StreamingProgress_IsMonotonic()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var progressValues = new List<float>();
         await foreach (var step in model.GenerateStreamingAsync("sunset", new ImageGenerationOptions { Steps = 4, Seed = 42 }, TestContext.Current.CancellationToken))
@@ -298,7 +297,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_InvalidWidth_ThrowsArgumentException()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var act = async () => await model.GenerateAsync("test",
             new ImageGenerationOptions { Width = 511, Steps = 2 });
@@ -311,7 +310,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_InvalidHeight_ThrowsArgumentException()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var act = async () => await model.GenerateAsync("test",
             new ImageGenerationOptions { Height = 513, Steps = 2 });
@@ -324,7 +323,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_ZeroSteps_ThrowsArgumentException()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var act = async () => await model.GenerateAsync("test",
             new ImageGenerationOptions { Steps = 0 });
@@ -337,7 +336,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_NegativeGuidanceScale_ThrowsArgumentException()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var act = async () => await model.GenerateAsync("test",
             new ImageGenerationOptions { GuidanceScale = -1.0f, Steps = 2 });
@@ -350,7 +349,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_EmptyPrompt_ThrowsOrReturnsResult()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         // Empty prompt may throw ArgumentException or produce a result
         // depending on model behavior — should NOT crash
@@ -369,7 +368,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_SpecialCharactersInPrompt_DoesNotCrash()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("🎨 Abstract art with 日本語 text!", new ImageGenerationOptions { Steps = 2, Seed = 42 }, TestContext.Current.CancellationToken);
 
@@ -381,7 +380,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_LongPrompt_DoesNotCrash()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var longPrompt = string.Join(", ", Enumerable.Repeat("beautiful mountain landscape", 50));
 
@@ -395,7 +394,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_NullOptions_UsesDefaults()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("test", options: null, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -409,7 +408,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_SaveAsync_WritesToFile()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("test", new ImageGenerationOptions { Steps = 2, Seed = 42 }, TestContext.Current.CancellationToken);
 
@@ -431,7 +430,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_ToStream_ReturnsReadableStream()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.GenerateAsync("test", new ImageGenerationOptions { Steps = 2, Seed = 42 }, TestContext.Current.CancellationToken);
 
@@ -446,11 +445,36 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Resource")]
     public async Task R_DoubleDispose_NoException()
     {
-        var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         await model.DisposeAsync();
         await model.DisposeAsync();
         // No exception = success
+    }
+
+    [Fact]
+    [Trait("Axis", "Quality")]
+    public async Task Q_Presets_GenerateWithTheirOwnStepsAndDifferentImages()
+    {
+        // The defect this guards: up to 0.144.0 the fast and quality aliases generated the very same bytes as default,
+        // because the options' own step and guidance defaults always won over the model's.
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+
+        GeneratedImage Generate(ImageGenerationPreset preset) =>
+            model.GenerateAsync("a red bicycle leaning on a brick wall",
+                new ImageGenerationOptions { Width = 256, Height = 256, Seed = 7, Preset = preset }, ct).GetAwaiter().GetResult();
+
+        var fast = Generate(ImageGenerationPreset.Fast);
+        var balanced = Generate(ImageGenerationPreset.Balanced);
+        var quality = Generate(ImageGenerationPreset.Quality);
+        var explicitFour = await model.GenerateAsync("a red bicycle leaning on a brick wall",
+            new ImageGenerationOptions { Width = 256, Height = 256, Seed = 7, Steps = 4, GuidanceScale = 1.0f }, ct);
+
+        (fast.Steps, balanced.Steps, quality.Steps).Should().Be((2, 4, 8));
+        new[] { fast.ImageData, balanced.ImageData, quality.ImageData }
+            .Select(Convert.ToHexString).Distinct().Should().HaveCount(3, "each preset should generate a different image");
+        balanced.ImageData.Should().Equal(explicitFour.ImageData, "Balanced is the model's 4 steps at guidance 1.0");
     }
 
     // ── Static Tests: Options Defaults (no model loading) ────────
@@ -461,10 +485,9 @@ public class ImageGeneratorFunctionalTests
     {
         var opts = new ImageGenerationOptions();
 
-        opts.Steps.Should().BeGreaterThan(0, "default steps should be positive");
+        opts.Preset.Should().Be(ImageGenerationPreset.Balanced, "the model's usual settings are the default");
         opts.Width.Should().Be(512, "default width should be 512");
         opts.Height.Should().Be(512, "default height should be 512");
-        opts.GuidanceScale.Should().BeGreaterThan(0, "guidance scale should be positive");
     }
 
     [Fact]
@@ -476,8 +499,8 @@ public class ImageGeneratorFunctionalTests
         opts.NegativePrompt.Should().BeNull("default negative prompt should be null");
         opts.Width.Should().Be(512, "default width should be 512");
         opts.Height.Should().Be(512, "default height should be 512");
-        opts.Steps.Should().Be(4, "default steps should be 4 (LCM)");
-        opts.GuidanceScale.Should().Be(1.0f, "default guidance scale should be 1.0 (LCM)");
+        opts.Steps.Should().BeNull("steps default to the preset's");
+        opts.GuidanceScale.Should().BeNull("guidance defaults to the preset's");
         opts.Seed.Should().BeNull("default seed should be null (random)");
         opts.GeneratePreviews.Should().BeFalse("default should not generate previews");
     }
@@ -489,8 +512,6 @@ public class ImageGeneratorFunctionalTests
         var aliases = ImageGeneratorModelRegistry.Default.GetAliases().Select(a => a.Name).ToList();
 
         aliases.Should().Contain("default");
-        aliases.Should().Contain("fast");
-        aliases.Should().Contain("quality");
         aliases.Should().Contain("lcm-dreamshaper-v7");
     }
 
@@ -500,8 +521,6 @@ public class ImageGeneratorFunctionalTests
     {
         var aliasNames = ImageGeneratorModelRegistry.Default.GetAliases().Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         aliasNames.Should().Contain("default");
-        aliasNames.Should().Contain("fast");
-        aliasNames.Should().Contain("quality");
         aliasNames.Should().NotContain("nonexistent");
     }
 
@@ -513,19 +532,17 @@ public class ImageGeneratorFunctionalTests
 
         info.ModelId.Should().NotBeNullOrEmpty();
         info.ModelName.Should().NotBeNullOrEmpty();
-        info.RecommendedSteps.Should().BeGreaterThan(0);
-        info.RecommendedGuidanceScale.Should().BeGreaterThan(0);
+        info.Presets.Values.Should().OnlyContain(p => p.Steps > 0 && p.GuidanceScale > 0);
     }
 
     [Fact]
     [Trait("Axis", "Loading")]
-    public void L_WellKnownImageModels_FastHasFewerSteps()
+    public void L_WellKnownImageModels_FastPresetHasFewerSteps()
     {
-        var fast = ImageGeneratorModelRegistry.Default.Resolve("fast");
-        var quality = ImageGeneratorModelRegistry.Default.Resolve("quality");
+        var presets = ImageGeneratorModelRegistry.Default.Resolve("default").Presets;
 
-        fast.RecommendedSteps.Should().BeLessThan(quality.RecommendedSteps,
-            "fast should use fewer steps than quality");
+        presets[ImageGenerationPreset.Fast].Steps.Should().BeLessThan(presets[ImageGenerationPreset.Quality].Steps,
+            "the fast preset should use fewer steps than the quality preset");
     }
 
     [Fact]
@@ -554,7 +571,7 @@ public class ImageGeneratorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_DifferentPrompts_ProduceDifferentImages()
     {
-        await using var model = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
 
         var options = new ImageGenerationOptions { Steps = 2, Seed = 42 };
         var result1 = await model.GenerateAsync("a red ball on a green field", options, TestContext.Current.CancellationToken);

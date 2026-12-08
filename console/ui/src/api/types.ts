@@ -389,6 +389,8 @@ export interface ImageGenerationRequest {
   n?: number;
   size?: string;
   response_format?: string;
+  /** OpenAI quality, read as the model's preset: low = fast, medium = balanced, high = quality. */
+  quality?: ImageQuality;
   steps?: number;
   guidance_scale?: number;
   seed?: number;
@@ -423,11 +425,18 @@ export interface ImageGenerationExtendedResponse {
   generation_time_ms: number;
 }
 
+export type ImageQuality = 'low' | 'medium' | 'high';
+
+export interface ImagePresetSettings {
+  steps: number;
+  guidance_scale: number;
+}
+
 export interface ImageModelInfo {
   id: string;
   repo_id: string;
-  recommended_steps: number;
-  recommended_guidance_scale: number;
+  /** Steps and guidance of each preset on this model: fast, balanced, quality. */
+  presets: Record<'fast' | 'balanced' | 'quality', ImagePresetSettings>;
 }
 
 // ============================================================================

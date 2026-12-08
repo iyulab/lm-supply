@@ -5,10 +5,8 @@ namespace LMSupply.ImageGenerator.Models;
 /// </summary>
 /// <param name="RepoId">HuggingFace repository ID.</param>
 /// <param name="FriendlyName">Human-readable model name.</param>
-/// <param name="RecommendedSteps">Recommended number of inference steps.</param>
-/// <param name="RecommendedGuidanceScale">Recommended guidance scale.</param>
+/// <param name="Presets">The steps and guidance scale each <see cref="ImageGenerationPreset"/> stands for on this model.</param>
 public readonly record struct ModelDefinition(
     string RepoId,
     string? FriendlyName,
-    int RecommendedSteps,
-    float RecommendedGuidanceScale);
+    IReadOnlyDictionary<ImageGenerationPreset, ImageGenerationSettings> Presets);

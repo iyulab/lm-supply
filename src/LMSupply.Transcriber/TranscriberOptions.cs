@@ -143,8 +143,11 @@ public sealed class TranscribeOptions
 
     /// <summary>
     /// Gets or sets how much the temperature rises each time a window is decoded again after failing
-    /// the quality checks. Attempts continue while the temperature stays at or below 1.0; the last
-    /// attempt's result is kept. Set to 0 to decode every window once.
+    /// the quality checks. Attempts continue while the temperature stays at or below 1.0. The first
+    /// attempt that passes is kept; when none passes, the best of them is (one whose text is not
+    /// repetitive, then the highest average log-probability). The best can be a sampled attempt, so
+    /// without a <see cref="Seed"/> such a window can still differ from call to call. Set to 0 to
+    /// decode every window once.
     /// <para>Default: 0.2 (0.0, 0.2, 0.4, 0.6, 0.8, 1.0 — up to six attempts)</para>
     /// </summary>
     public float TemperatureIncrementOnFallback { get; set; } = 0.2f;

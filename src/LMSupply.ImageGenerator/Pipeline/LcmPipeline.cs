@@ -82,12 +82,13 @@ internal sealed class LcmPipeline : IAsyncDisposable
     public async Task<GeneratedImage> GenerateAsync(
         string prompt,
         ImageGenerationOptions options,
+        ImageGenerationSettings settings,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         var stopwatch = Stopwatch.StartNew();
-        var run = await StartRunAsync(prompt, options, cancellationToken);
+        var run = await StartRunAsync(prompt, options, settings, cancellationToken);
 
         var latents = run.Latents;
         foreach (var timestep in run.Timesteps)
@@ -119,12 +120,13 @@ internal sealed class LcmPipeline : IAsyncDisposable
     public async IAsyncEnumerable<GenerationStep> GenerateStreamingAsync(
         string prompt,
         ImageGenerationOptions options,
+        ImageGenerationSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         var stopwatch = Stopwatch.StartNew();
-        var run = await StartRunAsync(prompt, options, cancellationToken);
+        var run = await StartRunAsync(prompt, options, settings, cancellationToken);
 
         var latents = run.Latents;
         var stepNumber = 0;
@@ -189,12 +191,13 @@ internal sealed class LcmPipeline : IAsyncDisposable
         bool UseClassifierFreeGuidance,
         Random Random);
 
-    private async Task<Run> StartRunAsync(string prompt, ImageGenerationOptions options, CancellationToken cancellationToken)
+    private async Task<Run> StartRunAsync(
+        string prompt, ImageGenerationOptions options, ImageGenerationSettings settings, CancellationToken cancellationToken)
     {
         var width = options.Width > 0 ? options.Width : _defaultWidth;
         var height = options.Height > 0 ? options.Height : _defaultHeight;
-        var steps = options.Steps > 0 ? options.Steps : 4;
-        var guidanceScale = options.GuidanceScale;
+        var steps = settings.Steps;
+        var guidanceScale = settings.GuidanceScale;
         var seed = options.Seed ?? Random.Shared.Next();
 
         // A model distilled with guidance takes the guidance weight as an input and runs once per step on the prompt alone

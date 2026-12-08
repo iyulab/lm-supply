@@ -98,8 +98,8 @@ public abstract class ModelRegistryBase<TModelInfo> : IModelRegistry<TModelInfo>
     protected virtual IReadOnlyDictionary<string, string> RetiredAliases { get; } = new Dictionary<string, string>();
 
     /// <summary>
-    /// When <paramref name="name"/> is an alias this domain retired, the sentence that says what replaced it;
-    /// otherwise <see langword="null"/>. Loaders append it to their "unknown model" message.
+    /// When <paramref name="name"/> is an alias this domain retired, or a user alias that points at one, the sentence
+    /// that says what replaced it; otherwise <see langword="null"/>. Loaders append it to their "unknown model" message.
     /// </summary>
     public string? DescribeRetiredAlias(string? name)
     {
@@ -107,10 +107,26 @@ public abstract class ModelRegistryBase<TModelInfo> : IModelRegistry<TModelInfo>
             return null;
 
         var (baseId, _) = LMSupplyOptionsBase.SplitQualifier(name);
+        if (_userAliases.TryGetValue(baseId, out var targetId))
+        {
+            return FindRetired(targetId) is var (target, replacement)
+                ? $"'{baseId}' points at '{target}', which is no longer an alias; {replacement}."
+                : null;
+        }
+
+        return FindRetired(baseId) is var (retired, retiredReplacement)
+            ? $"'{retired}' is no longer an alias; {retiredReplacement}."
+            : null;
+    }
+
+    // The retired name <paramref name="id"/> stands for and what replaced it, or null when it is not retired.
+    private (string Retired, string Replacement)? FindRetired(string id)
+    {
+        var (baseId, _) = LMSupplyOptionsBase.SplitQualifier(id);
         foreach (var (retired, replacement) in RetiredAliases)
         {
             if (retired.Equals(baseId, StringComparison.OrdinalIgnoreCase))
-                return $"'{retired}' is no longer an alias; {replacement}.";
+                return (retired, replacement);
         }
 
         return null;
@@ -219,13 +235,17 @@ public abstract class ModelRegistryBase<TModelInfo> : IModelRegistry<TModelInfo>
         }
 
         // 2. User alias -> resolve target (no re-entry to user aliases).
-        // Invariant: a registered user alias ALWAYS resolves. If the target is not
-        // otherwise resolvable (e.g. a "gguf:*" domain identifier), trust the user's
-        // explicit mapping and fall back on the TARGET — never on the alias name.
+        // Invariant: a registered user alias resolves, unless its target is a name this domain retired (a retired name
+        // loads nothing, and the not-found message says what replaced it). If the target is not otherwise resolvable
+        // (e.g. a "gguf:*" domain identifier), trust the user's explicit mapping and fall back on the TARGET — never on
+        // the alias name.
         if (_userAliases.TryGetValue(baseId, out var targetId))
         {
             if (TryResolveInternal(targetId, out modelInfo))
                 return true;
+
+            if (FindRetired(targetId) is not null)
+                return false;
 
             modelInfo = CreateFallbackModelInfo(targetId);
             return true;

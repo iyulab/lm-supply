@@ -237,7 +237,7 @@ public class CrossDomainScenarioTests
         originalCaption.Caption.Should().NotBeNullOrEmpty();
 
         // 2. Generate new image from caption
-        await using var generator = await LocalImageGenerator.LoadAsync("fast", cancellationToken: TestContext.Current.CancellationToken);
+        await using var generator = await LocalImageGenerator.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
         var generated = await generator.GenerateAsync(originalCaption.Caption, new ImageGenerator.ImageGenerationOptions { Steps = 2, Seed = 42 }, TestContext.Current.CancellationToken);
 
         generated.ImageData.Should().NotBeEmpty();

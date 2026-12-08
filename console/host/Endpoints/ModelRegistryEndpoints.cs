@@ -235,7 +235,8 @@ public static class ModelRegistryEndpoints
             {
                 AliasName = info.AliasName,
                 RepoId = info.ModelId,
-                Description = $"LCM ({info.RecommendedSteps} steps, {info.RecommendedGuidanceScale:F1} guidance)",
+                Description = "LCM (presets: " + string.Join(", ", info.Presets.Select(p =>
+                    $"{p.Key.ToString().ToLowerInvariant()} {p.Value.Steps} steps, {p.Value.GuidanceScale:F1} guidance")) + ")",
                 IsCached = cachedRepoIds.Contains(info.ModelId)
             };
         }).ToList();

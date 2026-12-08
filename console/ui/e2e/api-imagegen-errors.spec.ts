@@ -64,8 +64,18 @@ test.describe('API Image Generation', () => {
     const model = body.models[0];
     expect(model).toHaveProperty('id');
     expect(model).toHaveProperty('repo_id');
-    expect(model).toHaveProperty('recommended_steps');
-    expect(model).toHaveProperty('recommended_guidance_scale');
+    for (const preset of ['fast', 'balanced', 'quality']) {
+      expect(model.presets[preset].steps).toBeGreaterThan(0);
+      expect(model.presets[preset]).toHaveProperty('guidance_scale');
+    }
+  });
+
+  test('POST /v1/images/generations refuses an unknown quality before loading a model', async ({ request }) => {
+    const response = await request.post(`${BASE}/v1/images/generations`, {
+      data: { prompt: 'a red bicycle', quality: 'ultra' },
+    });
+    expect(response.status()).toBe(400);
+    expect(await response.text()).toContain('quality');
   });
 
   // GET /v1/translate/languages returns language pairs
