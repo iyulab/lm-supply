@@ -415,7 +415,7 @@ sealed class MyPhonemizer : IPhonemizer
 | `default` | bge-m3 | 1024 | 568M | 8192 | SOTA multilingual, 100+ languages (v0.34+) |
 | `basic` | bge-m3 | 1024 | 568M | 8192 | The same model as `default` |
 | `entry` | multilingual-e5-small | 384 | 118M | 512 | Lightweight multilingual, low latency |
-| `multilingual-e5-large` | multilingual-e5-large | 1024 | 560M | 512 | Highest dense quality, 100+ languages; holds no rung |
+| `multilingual-e5-large` | multilingual-e5-large | 1024 | 560M | 512 | 100+ languages; retrieval on par with bge-m3 in Korean, ahead of it on English scientific text; holds no rung |
 
 ### Embedder (GGUF via llama-server)
 
@@ -569,7 +569,7 @@ LMSupply detects your hardware and selects models accordingly:
 
 ### Embedder, Reranker and Generator
 
-- **Embedder** — not tier-based: `LocalEmbedder.LoadAsync("auto")` selects the largest model whose estimated size fits the VRAM budget. Candidates (largest first): BGE-M3 (568M), multilingual-e5-large (560M), nomic-embed-text-v1.5 (137M), multilingual-e5-small (118M). Falls back to multilingual-e5-small when nothing fits.
+- **Embedder** — not tier-based: `LocalEmbedder.LoadAsync("auto")` selects the largest model whose estimated size fits the VRAM budget. Candidates (largest first, all multilingual like the default, so the budget never changes the languages the vectors serve): BGE-M3 (568M), multilingual-e5-large (560M), multilingual-e5-base (278M), multilingual-e5-small (118M). Falls back to multilingual-e5-small when nothing fits.
 - **Generator** — `auto`/`default` never pick an ONNX model; they use the GGUF `gguf:auto` rule (see [GGUF Models](#gguf-models-via-ggufauto) below).
 - **Reranker** — by hardware tier:
 

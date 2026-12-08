@@ -52,7 +52,7 @@ float[][] embeddings = await model.EmbedAsync(new[]
 | `default` | bge-m3 | 1024 | 568M | 8192 | SOTA multilingual, 100+ langs, dense+sparse (v0.34+) |
 | `basic` | bge-m3 | 1024 | 568M | 8192 | The same model as `default` |
 | `entry` | multilingual-e5-small | 384 | 118M | 512 | Lightweight, 100+ langs |
-| `multilingual-e5-large` | multilingual-e5-large | 1024 | 560M | 512 | Highest dense quality, 100+ langs; holds no rung |
+| `multilingual-e5-large` | multilingual-e5-large | 1024 | 560M | 512 | 100+ langs; retrieval on par with bge-m3 in Korean, ahead of it on English scientific text; holds no rung |
 
 ### Using HuggingFace Repository ID
 
