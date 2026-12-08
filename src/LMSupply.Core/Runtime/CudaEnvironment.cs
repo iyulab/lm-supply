@@ -9,7 +9,7 @@ namespace LMSupply.Runtime;
 /// Uses environment variables as primary detection mechanism with fallback to standard paths.
 /// Supports Windows, Linux, and macOS.
 /// </summary>
-public sealed class CudaEnvironment
+public sealed partial class CudaEnvironment
 {
     private static CudaEnvironment? _instance;
     private static readonly object _lock = new();
@@ -172,47 +172,37 @@ public sealed class CudaEnvironment
     }
 
     /// <summary>
-    /// Gets all paths that should be added to the library search path for CUDA/cuDNN.
+    /// Gets the paths to add to the library search path for a CUDA <paramref name="cudaMajorVersion"/> build: that major's
+    /// CUDA libraries and the cuDNN builds for it, newest first.
     /// </summary>
     public IEnumerable<string> GetDllSearchPaths(int cudaMajorVersion)
     {
         Initialize();
+        return SearchPathsFor(cudaMajorVersion, _cudaInstallations, _cudnnInstallations, Directory.Exists);
+    }
+
+    /// <summary>
+    /// The search paths for a CUDA <paramref name="cudaMajorVersion"/> build. A cuDNN known to be built for another CUDA major
+    /// is never one of them: cuDNN 9's library has the same name for every CUDA major (<c>cudnn64_9.dll</c>), so one found first
+    /// would be loaded in place of the right one and fail on the CUDA libraries it needs, which are not those present.
+    /// </summary>
+    internal static IReadOnlyList<string> SearchPathsFor(
+        int cudaMajorVersion, IEnumerable<CudaInstallation> cuda, IEnumerable<CuDnnInstallation> cudnn, Func<string, bool> exists)
+    {
         var paths = new List<string>();
-
-        // Add CUDA library paths
-        var cuda = _cudaInstallations.FirstOrDefault(c => c.MajorVersion == cudaMajorVersion);
-        if (cuda is not null)
+        if (cuda.FirstOrDefault(c => c.MajorVersion == cudaMajorVersion) is { } match)
         {
-            paths.AddRange(cuda.LibraryPaths.Where(Directory.Exists));
+            paths.AddRange(match.LibraryPaths.Where(exists));
         }
 
-        // Add cuDNN paths (prioritize matching CUDA version)
-        var matchingCudnn = _cudnnInstallations
-            .Where(c => c.CudaMajorVersion == cudaMajorVersion)
-            .OrderByDescending(c => c.Version);
-
-        foreach (var cudnn in matchingCudnn)
-        {
-            if (Directory.Exists(cudnn.LibraryPath))
-            {
-                paths.Add(cudnn.LibraryPath);
-            }
-        }
-
-        // Also add other cuDNN versions as fallback
-        var otherCudnn = _cudnnInstallations
-            .Where(c => c.CudaMajorVersion != cudaMajorVersion)
-            .OrderByDescending(c => c.Version);
-
-        foreach (var cudnn in otherCudnn)
-        {
-            if (Directory.Exists(cudnn.LibraryPath))
-            {
-                paths.Add(cudnn.LibraryPath);
-            }
-        }
-
-        return paths.Distinct();
+        // Those built for this major first, newest first; then those whose CUDA major is not known (their path does not say)
+        paths.AddRange(cudnn
+            .Where(c => c.CudaMajorKnown && c.CudaMajorVersion == cudaMajorVersion)
+            .OrderByDescending(c => c.Version)
+            .Concat(cudnn.Where(c => !c.CudaMajorKnown).OrderByDescending(c => c.Version))
+            .Select(c => c.LibraryPath)
+            .Where(exists));
+        return paths.DistinctBy(p => p.TrimEnd('/', '\\'), StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>
@@ -266,7 +256,7 @@ public sealed class CudaEnvironment
         {
             foreach (var cudnn in _cudnnInstallations)
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"  - cuDNN {cudnn.Version} for CUDA {cudnn.CudaMajorVersion}.x");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"  - cuDNN {cudnn.Version} for CUDA {cudnn.CudaMajorVersion}.x{(cudnn.CudaMajorKnown ? "" : " (taken as; its folder does not say)")}");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"    lib: {cudnn.LibraryPath}");
 
                 // Only show zlib status for cuDNN 8.x or non-Windows
@@ -403,7 +393,7 @@ public sealed class CudaEnvironment
 
         if (!_cudnnInstallations.Any(c => c.LibraryPath.Equals(libPath, StringComparison.OrdinalIgnoreCase)))
         {
-            _cudnnInstallations.Add(new CuDnnInstallation(libPath, cudnnVersion, cudaMajor));
+            _cudnnInstallations.Add(Guessed(libPath, cudnnVersion, cudaMajor));
         }
     }
 
@@ -446,11 +436,11 @@ public sealed class CudaEnvironment
             if (File.Exists(Path.Combine(libPath, cudnnLib)))
             {
                 // Try to determine CUDA version from path structure
-                var cudaMajor = DetectCudaMajorFromCuDnnPath(libPath) ?? _primaryCuda?.MajorVersion ?? 12;
+                var cudaMajor = DetectCudaMajorFromCuDnnPath(libPath);
 
                 if (!_cudnnInstallations.Any(c => c.LibraryPath.Equals(libPath, StringComparison.OrdinalIgnoreCase)))
                 {
-                    _cudnnInstallations.Add(new CuDnnInstallation(libPath, cudnnVersion, cudaMajor));
+                    _cudnnInstallations.Add(Guessed(libPath, cudnnVersion, cudaMajor));
                 }
             }
         }
@@ -475,11 +465,9 @@ public sealed class CudaEnvironment
                 if (File.Exists(Path.Combine(dir, cudnnLib)))
                 {
                     var version = DetectCuDnnVersionFromLibrary(dir, cudnnMajor) ?? new Version(cudnnMajor, 0);
-                    var cudaMajor = _primaryCuda?.MajorVersion ?? 12;
-
                     if (!_cudnnInstallations.Any(c => c.LibraryPath.Equals(dir, StringComparison.OrdinalIgnoreCase)))
                     {
-                        _cudnnInstallations.Add(new CuDnnInstallation(dir, version, cudaMajor));
+                        _cudnnInstallations.Add(Guessed(dir, version, DetectCudaMajorFromCuDnnPath(dir)));
                     }
                     break;
                 }
@@ -658,7 +646,34 @@ public sealed class CudaEnvironment
         return null;
     }
 
-    private static (Version? Version, int CudaMajor, string? LibPath) DetectCuDnnFromPath(string cuDnnPath)
+    // A cuDNN whose CUDA major its path does not tell is taken as the primary CUDA's (12 without one), marked as not known
+    private CuDnnInstallation Guessed(string libPath, Version version, int? cudaMajor) =>
+        (cudaMajor ?? CudaMajorOfInstallationHolding(libPath, _cudaInstallations)) is { } known
+            ? new CuDnnInstallation(libPath, version, known)
+            : new CuDnnInstallation(libPath, version, _primaryCuda?.MajorVersion ?? 12, cudaMajorKnown: false);
+
+    /// <summary>
+    /// The CUDA major of a detected CUDA installation whose folder holds the cuDNN library folder — cuDNN copied into a CUDA
+    /// toolkit, also when <c>CUDNN_PATH</c> names that toolkit — or <see langword="null"/> when none does. The library folder must
+    /// be the installation's own (its root, <c>bin</c>, <c>lib</c>, <c>lib64</c>, <c>targets/&lt;arch&gt;/lib</c>): a folder further
+    /// down can hold a cuDNN for any CUDA. Of nested ones, the innermost counts.
+    /// </summary>
+    internal static int? CudaMajorOfInstallationHolding(string libPath, IEnumerable<CudaInstallation> installations)
+    {
+        static string Trimmed(string path) => (path.StartsWith('/') || path.StartsWith('\\') ? "/" : "") + string.Join('/', PathParts(path));
+        var lib = Trimmed(libPath);
+        return installations
+            .Select(c => (Root: Trimmed(c.Path), c.MajorVersion))
+            .Where(c => c.Root.Length > 0
+                && lib.StartsWith(c.Root, StringComparison.OrdinalIgnoreCase)
+                && (lib.Length == c.Root.Length || lib[c.Root.Length] == '/')
+                && ToolkitLibraryFolder().IsMatch(lib[c.Root.Length..].Trim('/')))
+            .OrderByDescending(c => c.Root.Length)
+            .Select(c => (int?)c.MajorVersion)
+            .FirstOrDefault();
+    }
+
+    private static (Version? Version, int? CudaMajor, string? LibPath) DetectCuDnnFromPath(string cuDnnPath)
     {
         var possibleLibPaths = GetPossibleCuDnnLibPaths(cuDnnPath).ToList();
 
@@ -676,8 +691,7 @@ public sealed class CudaEnvironment
                 if (File.Exists(Path.Combine(libPath, cudnnLib)))
                 {
                     var version = DetectCuDnnVersionFromLibrary(libPath, cudnnMajor) ?? new Version(cudnnMajor, 0);
-                    var cudaMajor = DetectCudaMajorFromCuDnnPath(libPath) ?? 12;
-                    return (version, cudaMajor, libPath);
+                    return (version, DetectCudaMajorFromCuDnnPath(libPath), libPath);
                 }
             }
         }
@@ -723,19 +737,83 @@ public sealed class CudaEnvironment
         return null;
     }
 
-    private static int? DetectCudaMajorFromCuDnnPath(string libPath)
+    /// <summary>
+    /// The CUDA major a cuDNN library folder is for, where its path says so in one of the layouts NVIDIA ships: a CUDA version
+    /// folder right under <c>bin</c> or <c>lib</c> (the Windows installer's <c>bin\12.9\x64</c>, <c>bin\13</c>), or an archive
+    /// named for it (<c>cudnn-windows-x86_64-9.14.0.64_cuda12-archive</c>), or a CUDA toolkit's own folder that cuDNN was copied
+    /// into (<c>CUDA\v12.6</c>, <c>cuda-12.6</c>). Any other folder shaped like a version — cuDNN's own
+    /// (<c>9.28</c>), a Python's (<c>3.12.4</c>) — says nothing about CUDA: <see langword="null"/>.
+    /// </summary>
+    internal static int? DetectCudaMajorFromCuDnnPath(string libPath)
     {
-        // Try to extract CUDA version from path like "bin/12.9/x64" or "bin/12"
-        var parts = libPath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        foreach (var part in parts.Reverse())
+        var parts = PathParts(libPath);
+        for (var i = parts.Length - 1; i >= 0; i--)
         {
-            if (Version.TryParse(part, out var v))
-                return v.Major;
-            if (int.TryParse(part, out var major) && major >= 9 && major <= 20)
-                return major;
+            if (i > 0 && parts[i - 1] is var parent
+                && (parent.Equals("bin", StringComparison.OrdinalIgnoreCase) || parent.Equals("lib", StringComparison.OrdinalIgnoreCase) || parent.Equals("lib64", StringComparison.OrdinalIgnoreCase))
+                && CudaVersionFolder().Match(parts[i]) is { Success: true } version)
+            {
+                return int.Parse(version.Groups["major"].Value, CultureInfo.InvariantCulture);
+            }
+
+            if (CudnnArchive().Match(parts[i]) is { Success: true } archive)
+            {
+                return int.Parse(archive.Groups["major"].Value, CultureInfo.InvariantCulture);
+            }
+
+            // A CUDA toolkit's own folder, which cuDNN is often copied into: CUDA\v12.6 on Windows, cuda-12.6 on Linux
+            // — only where the library folder is the toolkit's own, not a folder further down that may hold anything
+            var below = string.Join('/', parts[(i + 1)..]);
+            if (i > 0 && parts[i - 1].Equals("CUDA", StringComparison.OrdinalIgnoreCase)
+                && parts[i].StartsWith("v", StringComparison.OrdinalIgnoreCase)
+                && CudaVersionFolder().Match(parts[i]) is { Success: true } windowsToolkit
+                && ToolkitLibraryFolder().IsMatch(below))
+            {
+                return int.Parse(windowsToolkit.Groups["major"].Value, CultureInfo.InvariantCulture);
+            }
+
+            if (CudaToolkitFolder().Match(parts[i]) is { Success: true } linuxToolkit && ToolkitLibraryFolder().IsMatch(below))
+            {
+                return int.Parse(linuxToolkit.Groups["major"].Value, CultureInfo.InvariantCulture);
+            }
         }
+
         return null;
     }
+
+    // A path's folders with "." and ".." resolved, as the file system reads them: cuda-12.6/./lib64 and cuda-12.6/lib64/../lib64
+    // are cuda-12.6/lib64
+    private static string[] PathParts(string path)
+    {
+        var parts = new List<string>();
+        foreach (var part in path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == ".")
+                continue;
+            if (part == ".." && parts.Count > 0 && parts[^1] != "..")
+                parts.RemoveAt(parts.Count - 1);
+            else
+                parts.Add(part);
+        }
+
+        return [.. parts];
+    }
+
+    // A CUDA version folder: 12, 12.9, v13.0 (CUDA 10 and later)
+    [System.Text.RegularExpressions.GeneratedRegex(@"^v?(?<major>1\d|2\d)(\.\d+)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex CudaVersionFolder();
+
+    // A CUDA toolkit's own library folder, relative to the toolkit: itself, bin, bin/x64, lib, lib64, lib/x64, targets/<arch>/lib
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(|bin(/x64)?|lib(64)?(/x64)?|targets/[^/]+/lib)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex ToolkitLibraryFolder();
+
+    // A Linux CUDA toolkit's folder: cuda-12.6, cuda-13
+    [System.Text.RegularExpressions.GeneratedRegex(@"^cuda-(?<major>1\d|2\d)(\.\d+)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex CudaToolkitFolder();
+
+    // An archive of cuDNN for a CUDA major: cudnn-linux-x86_64-9.14.0.64_cuda13-archive
+    [System.Text.RegularExpressions.GeneratedRegex(@"^cudnn.*_cuda(?<major>1\d|2\d)(\.\d+)?(-archive)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex CudnnArchive();
 
     private static Version? ParseCudaVersionFromEnvVar(string envVarName)
     {
@@ -945,11 +1023,23 @@ public sealed class CuDnnInstallation
     public int MajorVersion => Version.Major;
     public int CudaMajorVersion { get; }
 
+    /// <summary>
+    /// Whether <see cref="CudaMajorVersion"/> was read from the installation (its folder names the CUDA version, or it sits in
+    /// a CUDA installation's own folder); when not, it is the primary CUDA installation's major, taken as a guess.
+    /// </summary>
+    public bool CudaMajorKnown { get; }
+
     public CuDnnInstallation(string libraryPath, Version version, int cudaMajorVersion)
+        : this(libraryPath, version, cudaMajorVersion, cudaMajorKnown: true)
+    {
+    }
+
+    public CuDnnInstallation(string libraryPath, Version version, int cudaMajorVersion, bool cudaMajorKnown)
     {
         LibraryPath = libraryPath;
         Version = version;
         CudaMajorVersion = cudaMajorVersion;
+        CudaMajorKnown = cudaMajorKnown;
     }
 
     public override string ToString() => $"cuDNN {Version} (CUDA {CudaMajorVersion}.x) at {LibraryPath}";

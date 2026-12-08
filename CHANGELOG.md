@@ -6,6 +6,11 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A CUDA 13 GPU session on Windows no longer finds a cuDNN built for CUDA 12 first** (#14). The runtime added the cuDNN folders for every CUDA major to the DLL search path and put the ones not yet on `PATH` in front of it; cuDNN 9's library has the same file name for every CUDA major, so on a host with cuDNN for CUDA 12 and CUDA 13 and only the CUDA 13 runtime, the CUDA 12 build could be loaded and the process could end with an access violation. A cuDNN known to be built for another CUDA major is no longer added; one whose folder does not say which CUDA major it is for is added after those built for the one needed (`CuDnnInstallation.CudaMajorKnown` tells them apart, and the diagnostics say so). The CUDA major is read only where NVIDIA's layouts name it — a CUDA version folder right under `bin` or `lib` (`bin\12.9\x64`) or a cuDNN archive's name (`…_cuda12-archive`), or a CUDA toolkit's own folder (`CUDA\v12.6`, `cuda-12.6`) — or where it is the library folder of a detected CUDA installation (cuDNN copied into the toolkit, also when `CUDNN_PATH` names that installation), which is then the one it is for; a folder further down a toolkit says nothing, as it can hold a cuDNN for any CUDA; any other folder shaped like a version (cuDNN's own `9.28`, a Python's `3.12.4`) was read as one before, on every platform. The folders are put first on `PATH` also when it already holds them.
+- **`GpuInfo.ToString()` writes `compute capability 12.0` instead of `CC 12.0`**: the compute capability is the GPU architecture's version (12.0 for the GeForce RTX 50 series), not a CUDA version.
+
 ## [0.145.0] - 2026-12-19
 
 ### Added

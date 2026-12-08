@@ -153,7 +153,7 @@ public sealed record GpuInfo
         if (TotalMemoryMB.HasValue)
             parts.Add($"{TotalMemoryMB}MB");
         if (CudaComputeCapability is not null)
-            parts.Add($"CC {CudaComputeCapability}");
+            parts.Add($"compute capability {CudaComputeCapability}");
         return string.Join(" | ", parts);
     }
 }

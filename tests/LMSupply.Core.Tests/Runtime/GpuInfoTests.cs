@@ -289,7 +289,7 @@ public class GpuInfoTests
             CudaComputeCapabilityMinor = 9
         };
 
-        gpu.ToString().Should().Contain("CC 8.9");
+        gpu.ToString().Should().Contain("compute capability 8.9");
     }
 
     [Fact]

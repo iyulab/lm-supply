@@ -225,6 +225,18 @@ public sealed class RuntimeManager : IAsyncDisposable
     }
 
     /// <summary>
+    /// <paramref name="path"/> with <paramref name="first"/> at its front, in their order, and each of them nowhere else in it.
+    /// </summary>
+    internal static string PathWithFirst(string path, IReadOnlyList<string> first)
+    {
+        // An entry may be quoted, and end in a separator; an empty one is kept as it was (it means the current folder off Windows)
+        static string Normal(string entry) => entry.Trim().Trim('"').TrimEnd('\\', '/');
+        var firstSet = new HashSet<string>(first.Select(Normal), StringComparer.OrdinalIgnoreCase);
+        var rest = path.Length == 0 ? [] : path.Split(Path.PathSeparator).Where(e => e.Length == 0 || !firstSet.Contains(Normal(e)));
+        return string.Join(Path.PathSeparator, first.Concat(rest));
+    }
+
+    /// <summary>
     /// Sets up CUDA and cuDNN DLL search paths for Windows.
     /// This enables ONNX Runtime's CUDA provider to find native dependencies.
     /// Uses both AddDllDirectory (for LoadLibraryEx) and PATH modification (for LoadLibrary).
@@ -251,17 +263,16 @@ public sealed class RuntimeManager : IAsyncDisposable
             Trace.TraceInformation($"[RuntimeManager] Added to DLL search path: {path}");
         }
 
-        // Also modify PATH environment variable for current process
-        // This ensures ONNX Runtime can find DLLs even when using standard LoadLibrary
+        // Also put them first on the process's PATH, for what loads with plain LoadLibrary. First also when PATH already holds
+        // them: a cuDNN for another CUDA major earlier on PATH has the same file name and would be loaded instead.
         if (pathsToAdd.Count > 0)
         {
             var currentPath = Environment.GetEnvironmentVariable("PATH") ?? "";
-            var newPaths = pathsToAdd.Where(p => !currentPath.Contains(p, StringComparison.OrdinalIgnoreCase));
-            if (newPaths.Any())
+            var newPath = PathWithFirst(currentPath, pathsToAdd);
+            if (!newPath.Equals(currentPath, StringComparison.Ordinal))
             {
-                var pathToAdd = string.Join(Path.PathSeparator.ToString(), newPaths);
-                Environment.SetEnvironmentVariable("PATH", pathToAdd + Path.PathSeparator + currentPath);
-                Trace.TraceInformation($"[RuntimeManager] Added to PATH: {pathToAdd}");
+                Environment.SetEnvironmentVariable("PATH", newPath);
+                Trace.TraceInformation($"[RuntimeManager] Put first on PATH: {string.Join(Path.PathSeparator, pathsToAdd)}");
             }
         }
 
