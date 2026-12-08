@@ -229,6 +229,13 @@ public sealed class LlamaServerConfig
     #endregion
 
     /// <summary>
+    /// Limit in MiB of the prompts a generation server keeps in system memory (<c>--cache-ram</c>): 0 turns the cache
+    /// off, -1 removes the limit, null leaves llama-server's default (8,192). An embedding or reranking server always
+    /// runs without this cache.
+    /// </summary>
+    public int? PromptCacheLimitMiB { get; init; }
+
+    /// <summary>
     /// Additional command line arguments.
     /// </summary>
     public IReadOnlyList<string>? AdditionalArgs { get; init; }

@@ -30,6 +30,27 @@ public sealed class GeneratorOptions : LMSupplyOptionsBase
     public int MaxConcurrentRequests { get; set; } = 1;
 
     /// <summary>
+    /// Gets or sets how much system memory, in MiB, llama-server may use to keep earlier prompts so that a request
+    /// continuing one of them does not process it again. 0 turns the cache off, which suits a host whose requests are
+    /// unrelated to each other; -1 removes the limit.
+    /// If null, the limit is an eighth of system memory, at most 8,192 (llama-server's own default), unless the process
+    /// environment sets <c>LLAMA_ARG_CACHE_RAM</c>, which is then left to decide.
+    /// <c>--cache-ram</c> in <see cref="LMSupply.Generator.LlamaOptions.AdditionalArgs"/> wins over both.
+    /// A server already running for the same model and context is shared and keeps the limit it started with.
+    /// Only applies to GGUF models.
+    /// </summary>
+    public int? PromptCacheLimitMiB
+    {
+        get;
+        set
+        {
+            if (value is { } limit)
+                ArgumentOutOfRangeException.ThrowIfLessThan(limit, -1);
+            field = value;
+        }
+    }
+
+    /// <summary>
     /// Gets or sets advanced options for GGUF model loading via llama-server.
     /// If null, optimal settings are automatically determined based on hardware.
     /// Only applies to GGUF models (gguf:* aliases or .gguf files).
@@ -102,6 +123,7 @@ public sealed class GeneratorOptions : LMSupplyOptionsBase
         ChatFormat = ChatFormat,
         MaxContextLength = MaxContextLength,
         MaxConcurrentRequests = MaxConcurrentRequests,
+        PromptCacheLimitMiB = PromptCacheLimitMiB,
         LlamaOptions = LlamaOptions,
         PreferredAutoModelId = PreferredAutoModelId,
         AutoSelectionGoal = AutoSelectionGoal,

@@ -124,6 +124,17 @@ public sealed class TextGeneratorBuilder
     }
 
     /// <summary>
+    /// Sets how much system memory llama-server may use to keep earlier prompts (see
+    /// <see cref="GeneratorOptions.PromptCacheLimitMiB"/>).
+    /// </summary>
+    /// <param name="limitMiB">The limit in MiB; 0 turns the cache off, -1 removes the limit.</param>
+    public TextGeneratorBuilder WithPromptCacheLimit(int limitMiB)
+    {
+        _modelOptions.PromptCacheLimitMiB = limitMiB;
+        return this;
+    }
+
+    /// <summary>
     /// Sets fine-grained llama-server tuning options (GPU offload, batch size, RoPE/YaRN
     /// scaling, KV cache quantization, speculative decoding, LoRA, raw CLI passthrough, etc.).
     /// Only used by the GGUF/llama-server path; ignored for ONNX models.
