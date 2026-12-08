@@ -349,6 +349,14 @@ public sealed class GgufModelDownloader : IDisposable
         }
 
         var decision = DecideRegistryFile(modelInfo, groups, budget, vramOnly);
+        if (CachedWithinEstimate(cachedGroups, groups, decision) is { } cached)
+        {
+            Trace.TraceInformation(
+                $"[GgufModelDownloader] Reusing cached '{cached}' for '{modelInfo.AliasName}' instead of downloading " +
+                $"'{decision.FileName}': the sizes are within the fit estimate's resolution.");
+            return cached;
+        }
+
         switch (decision.Reason)
         {
             case RegistryFileReason.FallbackSmallest:
@@ -448,8 +456,56 @@ public sealed class GgufModelDownloader : IDisposable
         IReadOnlyList<GgufFileGroup>? listedGroups,
         AvailableMemory budget,
         bool vramOnly)
-        => PlanFromCachedGroups(modelInfo, cachedGroups, budget, vramOnly)
-           ?? (listedGroups is { Count: > 0 } ? DecideRegistryFile(modelInfo, listedGroups, budget, vramOnly).FileName : null);
+    {
+        if (PlanFromCachedGroups(modelInfo, cachedGroups, budget, vramOnly) is { } fromCache)
+            return fromCache;
+        if (listedGroups is not { Count: > 0 })
+            return null;
+
+        var decision = DecideRegistryFile(modelInfo, listedGroups, budget, vramOnly);
+        return CachedWithinEstimate(cachedGroups, listedGroups, decision) ?? decision.FileName;
+    }
+
+    /// <summary>
+    /// A cached file of this repository that a load takes instead of downloading the file
+    /// <paramref name="decision"/> chose from the listing, or <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    /// Applies only when the registry default did not fit (a downscale or the smallest-file fallback), so a
+    /// cached file never replaces a default that fits — that file may be another alias's. The cached file
+    /// must be within the fit estimate's own runtime-overhead allowance
+    /// (<see cref="AvailableMemory.RuntimeOverheadFactor"/>) of the chosen one, in either direction: within it
+    /// the estimate cannot say the chosen file fits where the cached one does not, nor that it is the better
+    /// file, and fetching a second quantization of the same model for that difference costs a download and
+    /// the disk it takes. A cached file further below is a lower quality the download would improve on.
+    /// Of several such files the largest is kept.
+    /// </remarks>
+    internal static string? CachedWithinEstimate(
+        IReadOnlyList<GgufFileGroup> cachedGroups,
+        IReadOnlyList<GgufFileGroup> listedGroups,
+        RegistryFileDecision decision)
+    {
+        if (cachedGroups.Count == 0
+            || decision.Reason is not (RegistryFileReason.Downscaled or RegistryFileReason.FallbackSmallest))
+            return null;
+
+        if (cachedGroups.Any(g => SameFile(g, decision.FileName)))
+            return null;
+
+        var chosen = listedGroups.FirstOrDefault(g => SameFile(g, decision.FileName));
+        if (chosen is not { TotalSizeBytes: > 0 })
+            return null;
+
+        var ceiling = (long)(chosen.TotalSizeBytes * AvailableMemory.RuntimeOverheadFactor);
+        var floor = (long)(chosen.TotalSizeBytes / AvailableMemory.RuntimeOverheadFactor);
+        return cachedGroups
+            .Where(g => g.TotalSizeBytes >= floor && g.TotalSizeBytes <= ceiling)
+            .OrderByDescending(g => g.TotalSizeBytes)
+            .FirstOrDefault()?.PrimaryFileName;
+
+        static bool SameFile(GgufFileGroup g, string fileName)
+            => string.Equals(Path.GetFileName(g.PrimaryFileName), Path.GetFileName(fileName), StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Whether a load of a raw HuggingFace GGUF repository (no file named) opens a cached file:

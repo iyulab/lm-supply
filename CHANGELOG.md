@@ -44,6 +44,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 - **A projector file that carries the model's name first (`Model-2B.mmproj-Q8_0.gguf`) is no longer taken for a model.** Only
   names starting with `mmproj` were recognized, so asking such a repository for `Q8_0` could load the projector.
 
+- **A GGUF catalog model's auto-selected quantization no longer downloads a second file of the same model when a cached one is within the size estimate's resolution.** When the default quantization did not fit, a longer `MaxContextLength` could move the pick from the cached file to another quantization only a few percent smaller (for example Q4_K_S → Q4_0, 15 MB smaller, or → IQ4_XS, 4% smaller), and the load fetched it. A cached file of the model within the fit estimate's 10% runtime allowance of the pick, in either direction, is now loaded instead; a default that fits is never replaced. `IsModelDownloadedAsync`, `GetRemainingDownloadAsync` and `EstimateDownloadSizeBytes` follow the same rule. Such a cached file may be up to 10% larger than the pick on a host where the pick was a close fit.
+
 ## [0.145.0] - 2026-12-19
 
 ### Added

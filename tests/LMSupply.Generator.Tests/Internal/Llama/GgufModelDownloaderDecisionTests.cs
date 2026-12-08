@@ -223,6 +223,76 @@ public class GgufModelDownloaderDecisionTests
             .Should().BeNull();
     }
 
+    // ─── CachedWithinEstimate — a cached quantization the estimate cannot tell from the chosen one ───
+
+    // unsloth/Qwen3.5-9B-GGUF: three quantizations within 5% of each other.
+    private static GgufFileGroup Bytes(string name, long bytes) => new() { PrimaryFileName = name, Parts = [name], TotalSizeBytes = bytes };
+    private static readonly GgufFileGroup Q4KS = Bytes("Qwen3.5-9B-Q4_K_S.gguf", 5_394_097_376);
+    private static readonly GgufFileGroup Q40 = Bytes("Qwen3.5-9B-Q4_0.gguf", 5_379_417_312);
+    private static readonly GgufFileGroup IQ4XS = Bytes("Qwen3.5-9B-IQ4_XS.gguf", 5_168_653_536);
+
+    private static GgufModelDownloader.RegistryFileDecision Downscaled(GgufFileGroup g)
+        => new(g.PrimaryFileName, GgufModelDownloader.RegistryFileReason.Downscaled);
+
+    [Theory]
+    [InlineData("Qwen3.5-9B-Q4_0.gguf")]
+    [InlineData("Qwen3.5-9B-IQ4_XS.gguf")]
+    public void CachedWithinEstimate_ALongerContextDownscalesToANearSizeFile_KeepsTheCachedOne(string chosen)
+    {
+        // A longer context moved the downscale from the cached Q4_K_S to a file 0.3% or 4% smaller.
+        var listed = new[] { Q4KS, Q40, IQ4XS };
+
+        GgufModelDownloader.CachedWithinEstimate([Q4KS], listed, Downscaled(listed.Single(g => g.PrimaryFileName == chosen)))
+            .Should().Be(Q4KS.PrimaryFileName);
+    }
+
+    [Fact]
+    public void CachedWithinEstimate_CachedFileIsFarLarger_Downloads()
+    {
+        // 3.5 GB cached against a 2.5 GB pick is 40% more than the estimate allowed for.
+        GgufModelDownloader.CachedWithinEstimate([Grp("Model-Q3_K_M.gguf", 3.5)], Groups(), Downscaled(Grp("Model-Q2_K.gguf", 2.5)))
+            .Should().BeNull();
+    }
+
+    [Fact]
+    public void CachedWithinEstimate_CachedFileIsFarSmaller_Downloads()
+    {
+        // The budget fits a better file than the cached one; the download is a real gain.
+        GgufModelDownloader.CachedWithinEstimate([Grp("Model-Q2_K.gguf", 2.5)], Groups(), Downscaled(Grp("Model-Q3_K_M.gguf", 3.5)))
+            .Should().BeNull();
+    }
+
+    [Fact]
+    public void CachedWithinEstimate_TheDefaultFits_IsNotReplaced()
+    {
+        // A default that fits is the alias's own file; a near-size cached file may be another alias's.
+        var decision = new GgufModelDownloader.RegistryFileDecision(Q4KS.PrimaryFileName, GgufModelDownloader.RegistryFileReason.DefaultFits);
+
+        GgufModelDownloader.CachedWithinEstimate([Q40], [Q4KS, Q40], decision).Should().BeNull();
+    }
+
+    [Fact]
+    public void CachedWithinEstimate_SeveralNearFiles_KeepsTheLargest()
+        => GgufModelDownloader.CachedWithinEstimate([IQ4XS, Q4KS], [Q4KS, Q40, IQ4XS], Downscaled(Q40))
+            .Should().Be(Q4KS.PrimaryFileName);
+
+    [Fact]
+    public void PlanRegistryFile_NearSizeCachedFile_IsWhatTheLoadOpens()
+    {
+        // The read-only plan (IsModelDownloadedAsync, GetRemainingDownloadAsync) and the load agree.
+        // Setup: the smallest budget on which the listing's pick is Q3_K_M (3.5 GB) — the cached Q3_K_L
+        // (3.7 GB, 6% larger) is just over it, so the listing alone would download Q3_K_M.
+        var model = Model();
+        var cached = Grp("Model-Q3_K_L.gguf", 3.7);
+        IReadOnlyList<GgufFileGroup> listed = [.. Groups(), cached];
+        var budget = Enumerable.Range(0, 400)
+            .Select(i => new AvailableMemory(VramBytes: 0, RamBytes: 4 * GB + i * 16 * 1024L * 1024))
+            .First(b => GgufModelDownloader.DecideRegistryFile(model, listed, b, vramOnly: false).FileName == "Model-Q3_K_M.gguf");
+
+        GgufModelDownloader.PlanRegistryFile(model, [cached], listed, budget, vramOnly: false)
+            .Should().Be("Model-Q3_K_L.gguf");
+    }
+
     // ---- Registry KV layout (sizes the cache like the server) ----
 
     private const long MiB = 1024L * 1024;

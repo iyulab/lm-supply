@@ -12,8 +12,9 @@ public record AvailableMemory(long VramBytes, long RamBytes, int ContextLength =
     private const long GpuOverheadBytes = 2L * 1024 * 1024 * 1024;
     // Reserve 4GB for OS and system processes
     private const long CpuOverheadBytes = 4L * 1024 * 1024 * 1024;
-    // Add 10% runtime overhead for model loading structures
-    private const double RuntimeOverheadFactor = 1.10;
+    // Add 10% runtime overhead for model loading structures. It is also the resolution of the fit
+    // estimate: two files of one model whose sizes differ by less than this are not told apart by it.
+    internal const double RuntimeOverheadFactor = 1.10;
 
     /// <summary>Usable GPU VRAM after deducting system overhead.</summary>
     public long UsableVramBytes => Math.Max(0, VramBytes - GpuOverheadBytes);
