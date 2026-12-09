@@ -17,6 +17,15 @@ public class LlamaServerModeArgsTests
     }
 
     [Fact]
+    public void PromptCacheLimit_ReachesAGenerationServer_AndNeverAnEmbeddingOne()
+    {
+        LlamaServerProcess.ModeArguments(ServerMode.Generation, PoolingType.None, promptCacheLimitMiB: 2048)
+            .Should().Equal("--cache-ram", "2048");
+        LlamaServerProcess.ModeArguments(ServerMode.Embedding, PoolingType.None, promptCacheLimitMiB: 2048)
+            .Should().Equal("--embedding", "--cache-ram", "0");
+    }
+
+    [Fact]
     public void Embedding_TurnsOnEmbeddings_WithoutAPromptCache()
     {
         LlamaServerProcess.ModeArguments(ServerMode.Embedding, PoolingType.None)

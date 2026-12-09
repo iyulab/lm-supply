@@ -163,6 +163,11 @@ internal sealed partial class LlamaServerGeneratorModel
             BatchSize = (int)(llamaOpts.BatchSize ?? 512),
             UBatchSize = llamaOpts.UBatchSize.HasValue ? (int)llamaOpts.UBatchSize.Value : null,
             Parallel = Math.Max(1, options.MaxConcurrentRequests),
+            PromptCacheLimitMiB = ResolvePromptCacheLimit(
+                options.PromptCacheLimitMiB,
+                additionalArgs,
+                Environment.GetEnvironmentVariable(PromptCacheLimitEnvVar),
+                HardwareProfile.Current.SystemMemoryBytes),
             FlashAttention = llamaOpts.FlashAttention ?? false,
             // Phase 1: KV cache quantization
             CacheTypeK = ResolveKvCacheType(llamaOpts.TypeK, backend, serverVersion),
@@ -203,6 +208,35 @@ internal sealed partial class LlamaServerGeneratorModel
             AdditionalArgs = additionalArgs.Count > 0 ? additionalArgs : null
         };
     }
+
+    /// <summary>llama-server's own variable for <c>--cache-ram</c>; the command line wins over it.</summary>
+    private const string PromptCacheLimitEnvVar = "LLAMA_ARG_CACHE_RAM";
+
+    /// <summary>llama-server's default prompt cache limit.</summary>
+    private const int ServerDefaultPromptCacheLimitMiB = 8192;
+
+    /// <summary>
+    /// The <c>--cache-ram</c> value to start the server with, or null to pass none because the caller's raw arguments or
+    /// environment already set it. llama-server's fixed 8 GiB is half the memory of a 16 GB machine, so the default here
+    /// follows the machine.
+    /// </summary>
+    internal static int? ResolvePromptCacheLimit(
+        int? requested, IReadOnlyList<string> additionalArgs, string? environmentValue, long systemMemoryBytes)
+    {
+        if (additionalArgs.Any(SetsPromptCacheLimit))
+            return null;
+        if (requested is not null)
+            return requested;
+        if (!string.IsNullOrEmpty(environmentValue))
+            return null;
+
+        return (int)Math.Min(ServerDefaultPromptCacheLimitMiB, systemMemoryBytes / 8 / (1024 * 1024));
+    }
+
+    // An entry may hold the flag alone or the flag and its value: the arguments are joined with spaces.
+    private static bool SetsPromptCacheLimit(string argument) =>
+        argument.Split([' ', '='], StringSplitOptions.RemoveEmptyEntries) is [var flag, ..]
+        && flag is "--cache-ram" or "-cram";
 
     /// <summary>
     /// Resolves KV cache type to llama-server CLI string.
@@ -583,6 +617,7 @@ internal sealed partial class LlamaServerGeneratorModel
         BatchSize = source.BatchSize,
         UBatchSize = source.UBatchSize,
         Parallel = source.Parallel,
+        PromptCacheLimitMiB = source.PromptCacheLimitMiB,
         FlashAttention = source.FlashAttention,
         CacheTypeK = source.CacheTypeK,
         CacheTypeV = source.CacheTypeV,

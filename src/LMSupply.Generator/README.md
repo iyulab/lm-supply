@@ -111,6 +111,20 @@ var generator = await TextGeneratorBuilder.Create()
     .BuildAsync();
 ```
 
+### Memory kept for earlier prompts
+
+`llama-server` keeps earlier prompts in system memory, so that a request continuing one of them does not process it
+again. The limit is an eighth of system memory, at most 8 GiB. `WithPromptCacheLimit` (or
+`GeneratorOptions.PromptCacheLimitMiB`) sets it without `LlamaOptions`; 0 turns the cache off, which suits a host whose
+requests are unrelated to each other:
+
+```csharp
+var generator = await TextGeneratorBuilder.Create()
+    .WithDefaultModel()
+    .WithPromptCacheLimit(0)
+    .BuildAsync();
+```
+
 ### Pinning or pre-provisioning the `llama-server` binary
 
 By default, the `llama-server` binary itself (not the model) is acquired from an unauthenticated,

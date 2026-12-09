@@ -62,9 +62,10 @@ public sealed partial class LlamaServerProcess
     /// The arguments <paramref name="mode"/> and <paramref name="pooling"/> add. An embedding or reranking server
     /// gets <c>--embedding</c> and no RAM prompt cache (<c>--cache-ram 0</c>): such a request always processes its
     /// whole input, so a cached prompt is never read back, and builds that cache it anyway hold up to the cache limit
-    /// (8 GiB by default) for nothing. A reranking server pools by rank unless a pooling is given.
+    /// (8 GiB by default) for nothing. A generation server gets <paramref name="promptCacheLimitMiB"/> when there is one.
+    /// A reranking server pools by rank unless a pooling is given.
     /// </summary>
-    internal static List<string> ModeArguments(ServerMode mode, PoolingType pooling)
+    internal static List<string> ModeArguments(ServerMode mode, PoolingType pooling, int? promptCacheLimitMiB = null)
     {
         var args = new List<string>();
         if (mode is ServerMode.Embedding or ServerMode.Reranking)
@@ -72,6 +73,11 @@ public sealed partial class LlamaServerProcess
             args.Add("--embedding");
             args.Add("--cache-ram");
             args.Add("0");
+        }
+        else if (promptCacheLimitMiB is { } limit)
+        {
+            args.Add("--cache-ram");
+            args.Add(limit.ToString(CultureInfo.InvariantCulture));
         }
 
         if (mode == ServerMode.Reranking && pooling == PoolingType.None)
@@ -243,7 +249,7 @@ public sealed partial class LlamaServerProcess
             }
         }
 
-        args.AddRange(ModeArguments(_config.Mode, _config.Pooling));
+        args.AddRange(ModeArguments(_config.Mode, _config.Pooling, _config.PromptCacheLimitMiB));
 
         if (_config.AdditionalArgs != null)
         {
