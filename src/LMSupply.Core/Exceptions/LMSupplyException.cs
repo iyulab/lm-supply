@@ -366,6 +366,121 @@ public class InferenceBackendExitedException : InferenceException
 }
 
 /// <summary>
+/// Where the start of an inference backend process (e.g. llama-server) failed.
+/// </summary>
+public enum InferenceBackendStartStage
+{
+    /// <summary>The process was never created: the binary is missing, not executable, or cannot be loaded. There is no exit code or output.</summary>
+    NotLaunched,
+
+    /// <summary>The process ran and refused its command line (an unknown or invalid argument) before it served anything.</summary>
+    RejectedCommandLine,
+
+    /// <summary>The process ran and exited before it reported ready; <see cref="InferenceBackendStartException.ExitCode"/> holds its exit code.</summary>
+    ExitedBeforeReady,
+
+    /// <summary>The process kept running but showed no activity for the stall limit.</summary>
+    Stalled,
+
+    /// <summary>The process kept showing activity but did not become ready within the absolute startup limit.</summary>
+    TimedOut,
+}
+
+/// <summary>
+/// Exception thrown when an inference backend process (e.g. llama-server) fails to start. <see cref="Stage"/> says where it
+/// failed, <see cref="ExitCode"/> and <see cref="StartupLog"/> say why, so a host can report the failure without matching
+/// message text.
+/// </summary>
+/// <remarks>A request to a backend that started and later exited is reported as <see cref="InferenceBackendExitedException"/> instead.</remarks>
+public class InferenceBackendStartException : ModelLoadException
+{
+    /// <summary>Where the start failed.</summary>
+    public InferenceBackendStartStage Stage { get; }
+
+    /// <summary>The process's exit code when it exited before it was ready; otherwise <see langword="null"/>.</summary>
+    public int? ExitCode { get; }
+
+    /// <summary>What the process wrote while it was starting, oldest first; empty when it wrote nothing or never ran.</summary>
+    public string StartupLog { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="InferenceBackendStartException"/> class.
+    /// </summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="stage">Where the start failed.</param>
+    /// <param name="exitCode">The exit code, when the process exited before it was ready.</param>
+    /// <param name="startupLog">What the process wrote while it was starting.</param>
+    /// <param name="modelId">The model the backend was started for, when known.</param>
+    /// <param name="innerException">The underlying failure, when there was one.</param>
+    public InferenceBackendStartException(
+        string message,
+        InferenceBackendStartStage stage,
+        int? exitCode = null,
+        string? startupLog = null,
+        string? modelId = null,
+        Exception? innerException = null)
+        : base(message, modelId, innerException!)
+    {
+        Stage = stage;
+        ExitCode = exitCode;
+        StartupLog = startupLog ?? string.Empty;
+    }
+}
+
+/// <summary>
+/// Exception thrown when the inference backend in use is older than a model needs (for example a llama-server build
+/// without support for the model's chat format). <see cref="MinimumVersion"/> and <see cref="ActualVersion"/> say how far.
+/// </summary>
+public class InferenceBackendVersionException : ModelLoadException
+{
+    /// <summary>The backend version found, as the backend reports it (for example <c>b7898</c>).</summary>
+    public string? ActualVersion { get; }
+
+    /// <summary>The oldest backend version the model works with (for example <c>b8000</c>).</summary>
+    public string MinimumVersion { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="InferenceBackendVersionException"/> class.
+    /// </summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="actualVersion">The backend version found.</param>
+    /// <param name="minimumVersion">The oldest backend version the model works with.</param>
+    /// <param name="modelId">The model, when known.</param>
+    public InferenceBackendVersionException(string message, string? actualVersion, string minimumVersion, string? modelId = null)
+        : base(message, modelId)
+    {
+        ActualVersion = actualVersion;
+        MinimumVersion = minimumVersion;
+    }
+}
+
+/// <summary>
+/// Exception thrown when a request is refused because the process's managed memory is over the budget a memory-aware
+/// generator was given. <see cref="UsedBytes"/> and <see cref="LimitBytes"/> say by how much.
+/// </summary>
+public class MemoryBudgetExceededException : InferenceException
+{
+    /// <summary>The managed memory in use when the request was refused, in bytes.</summary>
+    public long UsedBytes { get; }
+
+    /// <summary>The memory budget, in bytes.</summary>
+    public long LimitBytes { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MemoryBudgetExceededException"/> class.
+    /// </summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="usedBytes">The managed memory in use.</param>
+    /// <param name="limitBytes">The memory budget.</param>
+    public MemoryBudgetExceededException(string message, long usedBytes, long limitBytes)
+        : base(message)
+    {
+        UsedBytes = usedBytes;
+        LimitBytes = limitBytes;
+    }
+}
+
+/// <summary>
 /// Exception thrown when a user alias conflicts with a system alias name.
 /// </summary>
 public class AliasConflictException : LMSupplyException

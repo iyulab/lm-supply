@@ -103,11 +103,11 @@ public class Gemma4StaticValidationTests
     [InlineData("b8671")]
     [InlineData("b1000")]
     [InlineData("b0001")]
-    public void LlamaServerVersionRequirements_BelowMinimum_ThrowsInvalidOperation(string version)
+    public void LlamaServerVersionRequirements_BelowMinimum_ThrowsVersionException(string version)
     {
         var act = () => LlamaServerVersionRequirements.Validate(version, "gemma4");
 
-        act.Should().Throw<InvalidOperationException>(
+        act.Should().Throw<LMSupply.Exceptions.InferenceBackendVersionException>(
             because: $"{version} < b8672 (Gemma 4 minimum)");
     }
 

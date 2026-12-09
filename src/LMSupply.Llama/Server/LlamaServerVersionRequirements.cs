@@ -90,7 +90,7 @@ public static partial class LlamaServerVersionRequirements
 
     /// <summary>
     /// Validates that the server version meets the minimum requirement for the model.
-    /// Throws <see cref="InvalidOperationException"/> if the version is too old.
+    /// Throws <see cref="LMSupply.Exceptions.InferenceBackendVersionException"/> if the version is too old.
     /// Silently passes if the version cannot be parsed (graceful degradation).
     /// </summary>
     public static void Validate(string? serverVersion, string chatFormatName)
@@ -105,10 +105,12 @@ public static partial class LlamaServerVersionRequirements
 
         if (actualBuild.Value < minBuild.Value)
         {
-            throw new InvalidOperationException(
+            throw new LMSupply.Exceptions.InferenceBackendVersionException(
                 $"llama-server {serverVersion} is too old for {chatFormatName} models. " +
                 $"Minimum required: b{minBuild}. " +
-                $"Delete the cached llama-server to trigger a fresh download of the latest version.");
+                $"Delete the cached llama-server to trigger a fresh download of the latest version.",
+                serverVersion,
+                $"b{minBuild}");
         }
     }
 }

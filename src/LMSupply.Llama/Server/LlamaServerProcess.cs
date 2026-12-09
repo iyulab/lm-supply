@@ -1,3 +1,4 @@
+using LMSupply.Exceptions;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -177,14 +178,18 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
         {
             _process = _guardian.StartProcessWithStartInfo(startInfo);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            throw new InvalidOperationException(DidNotLaunchMessage(_serverPath, _backend, workingDir), ex);
+            throw new InferenceBackendStartException(
+                DidNotLaunchMessage(_serverPath, _backend, workingDir), InferenceBackendStartStage.NotLaunched,
+                modelId: _config.ModelPath, innerException: ex);
         }
 
         if (!HasLaunched(_process))
         {
-            throw new InvalidOperationException(DidNotLaunchMessage(_serverPath, _backend, workingDir));
+            throw new InferenceBackendStartException(
+                DidNotLaunchMessage(_serverPath, _backend, workingDir), InferenceBackendStartStage.NotLaunched,
+                modelId: _config.ModelPath);
         }
 
         _ownerRecord = LlamaServerOwners.Take(_process);
@@ -207,21 +212,22 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
         var startTime = DateTimeOffset.UtcNow;
         var failure = await WaitForServerReadyAsync(startTime.UtcDateTime, stderrBuilder, cancellationToken);
 
-        if (failure != null)
+        if (failure is { } failed)
         {
-            // Collect error output
-            string error;
+            string failedLog;
             lock (stderrBuilder)
-                error = stderrBuilder.ToString();
-            if (string.IsNullOrEmpty(error) && _process.HasExited)
-            {
-                error = "Process exited without error output";
-            }
+                failedLog = stderrBuilder.ToString();
+            int? exitCode = _process.HasExited ? _process.ExitCode : null;
+            var error = string.IsNullOrEmpty(failedLog) && exitCode is not null ? "Process exited without error output" : failedLog;
 
-            throw new InvalidOperationException(
-                $"llama-server failed to start: {failure}. " +
-                $"Exit code: {(_process.HasExited ? _process.ExitCode : "still running")}. " +
-                $"Error: {error}");
+            throw new InferenceBackendStartException(
+                $"llama-server failed to start: {failed.Description}. " +
+                $"Exit code: {(exitCode is { } code ? code.ToString(System.Globalization.CultureInfo.InvariantCulture) : "still running")}. " +
+                $"Error: {error}",
+                failed.Stage,
+                exitCode,
+                failedLog,
+                _config.ModelPath);
         }
 
         string startupLog;
@@ -261,7 +267,11 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
     /// error, or <see cref="StartupProgressTracker"/> declares the start stalled or capped.
     /// Returns <c>null</c> when ready, otherwise a one-line reason for the failure.
     /// </summary>
-    private async Task<string?> WaitForServerReadyAsync(
+    /// <summary>
+    /// Waits until the server answers <c>/health</c>. <see langword="null"/> when it is ready; otherwise where and why the
+    /// start failed.
+    /// </summary>
+    private async Task<(InferenceBackendStartStage Stage, string Description)?> WaitForServerReadyAsync(
         DateTime startedAt,
         System.Text.StringBuilder stderrBuilder,
         CancellationToken cancellationToken)
@@ -274,14 +284,14 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
 
             if (_process?.HasExited == true)
             {
-                return "the process exited before answering /health";
+                return await ExitedBeforeReadyAsync(stderrBuilder, cancellationToken);
             }
 
             // Fail fast on fatal CLI-parse errors — llama.cpp prints these before the HTTP port
             // is up and the process may linger briefly, so don't wait for HasExited or the full timeout.
             if (HasFatalStartupError(stderrBuilder))
             {
-                return "llama-server rejected its command line (see stderr)";
+                return (InferenceBackendStartStage.RejectedCommandLine, "llama-server rejected its command line (see stderr)");
             }
 
             try
@@ -306,18 +316,45 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
             if (sample == null)
             {
                 // The process went away between the HasExited check and the read.
-                return "the process exited before answering /health";
+                return await ExitedBeforeReadyAsync(stderrBuilder, cancellationToken);
             }
 
             var verdict = tracker.Observe(now, stderrBuilder.Length, sample.Value.WorkingSet, sample.Value.CpuTime);
             if (verdict != StartupWaitVerdict.Waiting)
             {
-                return tracker.Describe(now);
+                return (verdict == StartupWaitVerdict.Stalled ? InferenceBackendStartStage.Stalled : InferenceBackendStartStage.TimedOut,
+                    tracker.Describe(now));
             }
 
             await Task.Delay(100, cancellationToken);
         }
     }
+
+    /// <summary>
+    /// Why a process that exited before it was ready did so. Its output is read to the end first — an exit can be observed
+    /// before the last lines it wrote have arrived — so a server that refused its command line and exited (llama-server
+    /// does so at once) is told apart from one that failed later, and the startup log is whole.
+    /// </summary>
+    private async Task<(InferenceBackendStartStage Stage, string Description)> ExitedBeforeReadyAsync(
+        System.Text.StringBuilder stderrBuilder, CancellationToken cancellationToken)
+    {
+        // A grandchild that inherited the output pipes could keep them open; the output is then taken as it stands.
+        using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        drain.CancelAfter(OutputDrainLimit);
+        try
+        {
+            await _process!.WaitForExitAsync(drain.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+
+        return HasFatalStartupError(stderrBuilder)
+            ? (InferenceBackendStartStage.RejectedCommandLine, "llama-server rejected its command line and exited (see stderr)")
+            : (InferenceBackendStartStage.ExitedBeforeReady, "the process exited before answering /health");
+    }
+
+    private static readonly TimeSpan OutputDrainLimit = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// Reads the process metrics the stall detector watches. <c>null</c> when the process is gone —

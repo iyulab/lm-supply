@@ -71,8 +71,10 @@ public class LlamaServerVersionRequirementsTests
     {
         var act = () => LlamaServerVersionRequirements.Validate("b7898", "gemma4");
 
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*too old*gemma4*b8672*");
+        var ex = act.Should().Throw<LMSupply.Exceptions.InferenceBackendVersionException>()
+            .WithMessage("*too old*gemma4*b8672*").Which;
+        ex.ActualVersion.Should().Be("b7898");
+        ex.MinimumVersion.Should().Be("b8672");
     }
 
     [Fact]

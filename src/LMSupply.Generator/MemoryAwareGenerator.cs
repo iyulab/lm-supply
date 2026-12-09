@@ -334,10 +334,13 @@ public sealed class MemoryAwareGenerator : IGeneratorModel, Internal.IDiagnostic
 
         if (usagePercent > _options.CriticalThreshold)
         {
-            var currentMB = GetCurrentMemoryUsage() / (1024 * 1024);
+            var current = GetCurrentMemoryUsage();
+            var currentMB = current / (1024 * 1024);
             var maxMB = _options.MaxMemoryBytes / (1024 * 1024);
-            throw new InvalidOperationException(
-                $"Insufficient memory for generation. Current: {currentMB}MB, Limit: {maxMB}MB ({usagePercent:P1})");
+            throw new LMSupply.Exceptions.MemoryBudgetExceededException(
+                $"Insufficient memory for generation. Current: {currentMB}MB, Limit: {maxMB}MB ({usagePercent:P1})",
+                current,
+                _options.MaxMemoryBytes);
         }
     }
 

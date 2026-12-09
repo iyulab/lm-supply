@@ -39,6 +39,17 @@ public class LlamaServerGeneratorModelHelperTests
         LlamaServerGeneratorModel.IsOomError(ex).Should().BeFalse();
     }
 
+    [Fact]
+    public void IsOomError_ReadsTheStartupLogOfAServerThatFailedToStart()
+    {
+        // The retry with fewer GPU layers keys on what the server wrote while starting, not on how the message renders it.
+        var ex = new LMSupply.Exceptions.InferenceBackendStartException(
+            "llama-server failed to start", LMSupply.Exceptions.InferenceBackendStartStage.ExitedBeforeReady,
+            exitCode: 1, startupLog: "ggml_backend_cuda_buffer_type_alloc_buffer: allocating 4096 MiB on device 0: cudaMalloc failed: out of memory");
+
+        LlamaServerGeneratorModel.IsOomError(ex).Should().BeTrue();
+    }
+
     // ─── EstimateTotalLayers ───
 
     [Theory]

@@ -649,11 +649,18 @@ internal sealed partial class LlamaServerGeneratorModel
     };
 
     /// <summary>
-    /// Checks if an exception is an out-of-memory error from the GPU runtime.
+    /// Checks if an exception is an out-of-memory error from the GPU runtime: for a server that failed to start, in what it
+    /// wrote while starting; otherwise in the message.
     /// </summary>
     internal static bool IsOomError(Exception ex)
     {
-        var msg = ex.Message;
+        if (ex is LMSupply.Exceptions.InferenceBackendStartException start && IsOomText(start.StartupLog))
+            return true;
+        return IsOomText(ex.Message);
+    }
+
+    private static bool IsOomText(string msg)
+    {
         return msg.Contains("out of memory", StringComparison.OrdinalIgnoreCase)
             || msg.Contains("CUDA_ERROR_OUT_OF_MEMORY", StringComparison.OrdinalIgnoreCase)
             || msg.Contains("Could not allocate")

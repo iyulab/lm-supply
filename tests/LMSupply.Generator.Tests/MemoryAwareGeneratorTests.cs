@@ -118,6 +118,22 @@ public class MemoryAwareGeneratorTests
     }
 
     [Fact]
+    public async Task GenerateCompleteAsync_OverTheBudget_IsRefusedWithTheBudgetAndTheUse()
+    {
+        var inner = Substitute.For<IGeneratorModel>();
+        var options = MemoryAwareOptions.WithLimitMB(1);
+        options.AutoGcOnWarning = false;
+        var wrapper = new MemoryAwareGenerator(inner, options);
+
+        var act = () => wrapper.GenerateCompleteAsync("prompt", cancellationToken: TestContext.Current.CancellationToken);
+
+        var ex = (await act.Should().ThrowAsync<LMSupply.Exceptions.MemoryBudgetExceededException>()).Which;
+        ex.LimitBytes.Should().Be(1024 * 1024);
+        ex.UsedBytes.Should().BeGreaterThan(ex.LimitBytes);
+        await inner.DidNotReceive().GenerateCompleteAsync(Arg.Any<string>(), Arg.Any<GenerationOptions>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task WarmupAsync_CallsInner()
     {
         // Arrange
