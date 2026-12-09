@@ -102,7 +102,7 @@ public sealed class LocalSpeechToTextClient : ISpeechToTextClient
         ArgumentNullException.ThrowIfNull(audioSpeechStream);
         var transcribe = ToTranscribeOptions(options);
         var result = await _model.TranscribeAsync(audioSpeechStream, transcribe, cancellationToken).ConfigureAwait(false);
-        return ToResponse(result);
+        return ToResponse(result, transcribe);
     }
 
     /// <inheritdoc/>
@@ -125,6 +125,9 @@ public sealed class LocalSpeechToTextClient : ISpeechToTextClient
         var previous = default(TranscriptionSegment);
         foreach (var segment in result.Segments)
         {
+            if (!Spoken(segment, transcribe))
+                continue;
+
             var update = new SpeechToTextResponseUpdate(new List<AIContent> { SegmentContent(segment, previous) })
             {
                 Kind = SpeechToTextResponseUpdateKind.TextUpdated,
@@ -198,12 +201,15 @@ public sealed class LocalSpeechToTextClient : ISpeechToTextClient
         return transcribe;
     }
 
-    private SpeechToTextResponse ToResponse(TranscriptionResult result)
+    private SpeechToTextResponse ToResponse(TranscriptionResult result, TranscribeOptions transcribe)
     {
         var contents = new List<AIContent>(result.Segments.Count);
         TranscriptionSegment? previous = null;
         foreach (var segment in result.Segments)
         {
+            if (!Spoken(segment, transcribe))
+                continue;
+
             contents.Add(SegmentContent(segment, previous));
             previous = segment;
         }
@@ -229,6 +235,11 @@ public sealed class LocalSpeechToTextClient : ISpeechToTextClient
 
         return response;
     }
+
+    // A segment the text carries: an annotation of something that is not speech ([BLANK_AUDIO], [Music]) is left out, as it
+    // is from TranscriptionResult.Text, unless the caller's options keep it.
+    private static bool Spoken(TranscriptionSegment segment, TranscribeOptions transcribe) =>
+        transcribe.KeepNonSpeechAnnotations || !segment.IsNonSpeech;
 
     // The text of a segment as it joins the one before it: segments of a multilingual Whisper model begin with a space and
     // those of a model that does not are joined by one, so SpeechToTextResponse.Text (the contents, run together) reads as

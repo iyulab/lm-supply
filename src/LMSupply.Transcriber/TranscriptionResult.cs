@@ -110,6 +110,15 @@ public sealed class TranscriptionSegment
     public string? Speaker { get; init; }
 
     /// <summary>
+    /// Gets whether this segment is an annotation of something heard that is not speech rather than words — Whisper's
+    /// <c>[BLANK_AUDIO]</c>, <c>[Music]</c>, <c>(applause)</c> or <c>♪</c>: its whole text is bracketed or parenthesised
+    /// notes or music notes. Such segments are left out of <see cref="TranscriptionResult.Text"/> unless
+    /// <see cref="TranscribeOptions.KeepNonSpeechAnnotations"/> is set; they stay in <see cref="TranscriptionResult.Segments"/>
+    /// so their timing is kept.
+    /// </summary>
+    public bool IsNonSpeech => Internal.NonSpeechAnnotation.IsAnnotation(Text);
+
+    /// <summary>
     /// Gets the duration of this segment in seconds.
     /// </summary>
     public double Duration => End - Start;

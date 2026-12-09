@@ -57,6 +57,28 @@ public class LocalSpeechToTextClientTests
     }
 
     [Fact]
+    public async Task AnAnnotationOfSomethingThatIsNotSpeech_IsLeftOutOfTheResponse_UnlessTheOptionsKeepIt()
+    {
+        var model = new FakeModel(Result(
+            Seg(0, 0.0, 2.0, " Hello."),
+            Seg(1, 2.0, 5.0, " [Music]"),
+            Seg(2, 5.0, 6.0, " Bye.")));
+        var ct = TestContext.Current.CancellationToken;
+
+        var response = await ClientOver(model).GetTextAsync(Audio(), cancellationToken: ct);
+        response.Text.Should().Be(" Hello. Bye.");
+        response.EndTime.Should().Be(TimeSpan.FromSeconds(6), "the response still spans the whole recording");
+
+        var updates = new List<SpeechToTextResponseUpdate>();
+        await foreach (var update in ClientOver(model).GetStreamingTextAsync(Audio(), cancellationToken: ct))
+            updates.Add(update);
+        updates.Select(u => u.Text).Should().Equal(" Hello.", " Bye.");
+
+        var keeping = new SpeechToTextOptions { RawRepresentationFactory = _ => new TranscribeOptions { KeepNonSpeechAnnotations = true } };
+        (await ClientOver(model).GetTextAsync(Audio(), keeping, ct)).Text.Should().Be(" Hello. [Music] Bye.");
+    }
+
+    [Fact]
     public async Task WithoutSpeakerLabelling_NoSpeakerKey_AndAGivenLanguageHasNoProbability()
     {
         var model = new FakeModel(new TranscriptionResult

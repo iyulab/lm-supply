@@ -141,7 +141,7 @@ internal sealed class ParakeetTdtTranscriberModel : ITranscriberModel, Diarizati
 
         var result = new TranscriptionResult
         {
-            Text = string.Join(" ", segments.Select(s => s.Text)).Trim(),
+            Text = Internal.NonSpeechAnnotation.JoinText(segments, options),
             Language = options?.Language ?? "und",
             LanguageProbability = null,
             Segments = segments,

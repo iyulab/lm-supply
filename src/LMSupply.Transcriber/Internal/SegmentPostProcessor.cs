@@ -6,7 +6,7 @@ namespace LMSupply.Transcriber.Internal;
 /// <summary>
 /// Post-processes transcription segments to remove hallucinations and low-quality output.
 /// Pipeline: consecutive dedup → compression ratio filter → degenerate repetition filter →
-/// no-speech filter → re-index → rebuild text.
+/// no-speech filter → re-index → rebuild text (without non-speech annotations by default).
 /// </summary>
 internal static class SegmentPostProcessor
 {
@@ -90,8 +90,8 @@ internal static class SegmentPostProcessor
             });
         }
 
-        // Step 5: Rebuild text
-        var text = string.Join(" ", result.Select(s => s.Text));
+        // Step 6: Rebuild text — what was said, without annotations of what was not unless the caller keeps them
+        var text = NonSpeechAnnotation.JoinText(result, options);
 
         return (result, text);
     }

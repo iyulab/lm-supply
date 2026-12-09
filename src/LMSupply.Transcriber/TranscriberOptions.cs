@@ -163,6 +163,16 @@ public sealed class TranscribeOptions
     public int? Seed { get; set; }
 
     /// <summary>
+    /// Gets or sets whether <see cref="TranscriptionResult.Text"/> keeps the annotations Whisper writes for what it
+    /// heard that is not speech (<c>[BLANK_AUDIO]</c>, <c>[Music]</c>, <c>(applause)</c>, <c>♪</c> — see
+    /// <see cref="TranscriptionSegment.IsNonSpeech"/>). By default a segment made only of such notes is left out, so a
+    /// recording with nothing said gives an empty text; a note inside a segment that also has words stays. The segments
+    /// keep them either way.
+    /// <para>Default: false</para>
+    /// </summary>
+    public bool KeepNonSpeechAnnotations { get; set; }
+
+    /// <summary>
     /// Gets or sets the compression ratio threshold.
     /// A window whose text compresses above this ratio (highly repetitive text, a typical sign of a
     /// hallucination loop) is decoded again at a higher temperature (see
