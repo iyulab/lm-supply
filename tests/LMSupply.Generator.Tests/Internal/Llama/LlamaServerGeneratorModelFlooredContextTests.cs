@@ -29,6 +29,35 @@ public class LlamaServerGeneratorModelFlooredContextTests
         action.Should().Be(LlamaServerGeneratorModel.FlooredContextAction.FallBackToCpu);
     }
 
+    // ─── Auto: a CPU build that cannot be acquired leaves the floored context, it does not end the load ───
+
+    [Fact]
+    public async Task CpuFallback_WhenTheReleaseHostIsUnreachable_ReportsWhyInsteadOfThrowing()
+    {
+        var cache = Path.Combine(Path.GetTempPath(), "lmsupply-cpu-fallback-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var http = new HttpClient(new Unreachable());
+            await using var service = new LlamaServerUpdateService(new LlamaServerUpdateOptions { CacheDirectory = cache }, http);
+
+            var (server, error) = await LlamaServerGeneratorModel.TryAcquireCpuServerAsync(
+                service, localFilesOnly: false, progress: null, TestContext.Current.CancellationToken);
+
+            server.Should().BeNull();
+            error.Should().NotBeNullOrEmpty();
+        }
+        finally
+        {
+            try { Directory.Delete(cache, recursive: true); } catch { /* best-effort temp cleanup */ }
+        }
+    }
+
+    private sealed class Unreachable : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => throw new HttpRequestException("unreachable", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound));
+    }
+
     // ─── Explicit GPU pin: floored ctx → fail fast (no silent CPU swap) ───
 
     [Theory]

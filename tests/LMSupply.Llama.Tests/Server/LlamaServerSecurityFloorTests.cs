@@ -1,5 +1,6 @@
 using System.Net;
 using AwesomeAssertions;
+using LMSupply.Exceptions;
 using LMSupply.Llama.Server;
 using Xunit;
 
@@ -97,6 +98,74 @@ public sealed class LlamaServerSecurityFloorTests : IDisposable
     }
 
     [Fact]
+    public async Task APinnedOldBuild_IsRefusedWithItsVersionAndTheFloor_WhenAcquired()
+    {
+        SeedCachedBinary(Old);
+        using var http = new HttpClient(new Hub());
+        await using var service = new LlamaServerUpdateService(new LlamaServerUpdateOptions { CacheDirectory = _dir, PinnedVersion = Old }, http);
+
+        var act = () => service.AcquireServerAsync(LlamaServerBackend.Cpu, localFilesOnly: false, cancellationToken: Ct);
+
+        var ex = (await act.Should().ThrowAsync<InferenceBackendVersionException>()).Which;
+        ex.ActualVersion.Should().Be(Old);
+        ex.MinimumVersion.Should().Be("b8146");
+        ex.ModelId.Should().Be("llama-server");
+        ex.InnerException.Should().BeNull("nothing newer was tried for a pin");
+    }
+
+    [Fact]
+    public async Task AnOldCachedBuild_IsRefusedWithWhyTheLatestFailed_WhenItsDownloadFails()
+    {
+        SeedCachedBinary(Old);
+        using var http = new HttpClient(new Hub(downloadFails: true));
+        await using var service = new LlamaServerUpdateService(new LlamaServerUpdateOptions { CacheDirectory = _dir, AutoDownloadUpdates = false }, http);
+
+        var act = () => service.AcquireServerAsync(LlamaServerBackend.Cpu, localFilesOnly: false, cancellationToken: Ct);
+
+        var ex = (await act.Should().ThrowAsync<InferenceBackendVersionException>()).Which;
+        ex.ActualVersion.Should().Be(Old);
+        ex.InnerException.Should().NotBeNull("the failed download of the latest build is kept, not flattened into the message");
+    }
+
+    [Fact]
+    public async Task AFailedUpdateOnWarmup_RunsTheInstalledBuild()
+    {
+        const string installed = "b9000";
+        var platform = LlamaServerUpdateService.GetCurrentPlatform();
+        using (var manager = new LlamaServerStateManager(_dir))
+        {
+            await manager.CreateInitialStateAsync("cpu", platform, installed, "cpu", Ct);
+            var directory = manager.GetBuildDirectory(installed, "cpu");
+            Directory.CreateDirectory(directory);
+            await File.WriteAllBytesAsync(Path.Combine(directory, FakeReleaseAssets.ServerExecutableName), "build"u8.ToArray(), Ct);
+        }
+
+        var hub = new Hub(downloadFails: true);
+        using var http = new HttpClient(hub);
+        await using var service = new LlamaServerUpdateService(
+            new LlamaServerUpdateOptions { CacheDirectory = _dir, AutoDownloadUpdates = false, UpdateOnWarmup = true }, http);
+
+        var installation = await service.AcquireServerAsync(LlamaServerBackend.Cpu, localFilesOnly: false, cancellationToken: Ct);
+
+        installation.Version.Should().Be(installed);
+        hub.Requests.Should().BeGreaterThan(0, "the update was tried");
+    }
+
+    [Fact]
+    public async Task AMissingSuppliedBinary_IsAMissingServer()
+    {
+        await using var service = new LlamaServerUpdateService(new LlamaServerUpdateOptions
+        {
+            CacheDirectory = _dir,
+            ServerBinaryPath = Path.Combine(_dir, "absent", FakeReleaseAssets.ServerExecutableName),
+        });
+
+        var act = () => service.AcquireServerAsync(LlamaServerBackend.Cpu, localFilesOnly: false, cancellationToken: Ct);
+
+        (await act.Should().ThrowAsync<ModelNotFoundException>()).Which.ModelId.Should().Be("llama-server");
+    }
+
+    [Fact]
     public async Task ASuppliedBinaryDeclaredOld_IsRefused()
     {
         var binary = Path.Combine(_dir, FakeReleaseAssets.ServerExecutableName);
@@ -161,7 +230,7 @@ public sealed class LlamaServerSecurityFloorTests : IDisposable
     }
 
     /// <summary>A one-build GitHub whose latest release is <see cref="Latest"/>, counting the requests it answers — or failing each one.</summary>
-    private sealed class Hub(bool unreachable = false) : HttpMessageHandler
+    private sealed class Hub(bool unreachable = false, bool downloadFails = false) : HttpMessageHandler
     {
         private int _requests;
 
@@ -174,6 +243,8 @@ public sealed class LlamaServerSecurityFloorTests : IDisposable
                 throw new HttpRequestException("unreachable");
             var url = request.RequestUri!.ToString();
             var asset = FakeReleaseAssets.CpuAssetName(Latest);
+            if (url == FakeHost + asset && downloadFails)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             if (url == FakeHost + asset)
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(FakeReleaseAssets.ServerArchive()) });
 

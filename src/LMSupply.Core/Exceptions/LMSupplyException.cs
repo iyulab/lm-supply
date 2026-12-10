@@ -428,15 +428,17 @@ public class InferenceBackendStartException : ModelLoadException
 }
 
 /// <summary>
-/// Exception thrown when the inference backend in use is older than a model needs (for example a llama-server build
-/// without support for the model's chat format). <see cref="MinimumVersion"/> and <see cref="ActualVersion"/> say how far.
+/// Exception thrown when the inference backend available is older than may be used: older than a model needs (for example a
+/// llama-server build without support for the model's chat format), or below the oldest build no published security advisory
+/// affects, when that build may neither be run nor replaced by a newer one. <see cref="MinimumVersion"/> and
+/// <see cref="ActualVersion"/> say how far; the message says which of the two it is and what to do.
 /// </summary>
 public class InferenceBackendVersionException : ModelLoadException
 {
     /// <summary>The backend version found, as the backend reports it (for example <c>b7898</c>).</summary>
     public string? ActualVersion { get; }
 
-    /// <summary>The oldest backend version the model works with (for example <c>b8000</c>).</summary>
+    /// <summary>The oldest backend version that may be used: the one the model works with, or the security floor (for example <c>b8146</c>).</summary>
     public string MinimumVersion { get; }
 
     /// <summary>
@@ -444,10 +446,27 @@ public class InferenceBackendVersionException : ModelLoadException
     /// </summary>
     /// <param name="message">The message that describes the failure.</param>
     /// <param name="actualVersion">The backend version found.</param>
-    /// <param name="minimumVersion">The oldest backend version the model works with.</param>
+    /// <param name="minimumVersion">The oldest backend version that may be used.</param>
     /// <param name="modelId">The model, when known.</param>
     public InferenceBackendVersionException(string message, string? actualVersion, string minimumVersion, string? modelId = null)
         : base(message, modelId)
+    {
+        ActualVersion = actualVersion;
+        MinimumVersion = minimumVersion;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="InferenceBackendVersionException"/> class with the failure that kept a newer
+    /// version from being used.
+    /// </summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="actualVersion">The backend version found.</param>
+    /// <param name="minimumVersion">The oldest backend version that may run.</param>
+    /// <param name="modelId">The model, when known.</param>
+    /// <param name="innerException">Why a newer version could not be acquired in its place.</param>
+    public InferenceBackendVersionException(
+        string message, string? actualVersion, string minimumVersion, string? modelId, Exception innerException)
+        : base(message, modelId, innerException)
     {
         ActualVersion = actualVersion;
         MinimumVersion = minimumVersion;

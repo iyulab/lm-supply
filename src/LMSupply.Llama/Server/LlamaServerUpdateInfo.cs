@@ -144,6 +144,13 @@ public sealed record LlamaServerUpdateResult
     internal static LlamaServerUpdateResult NotInCache(LlamaServerBackend backend, string error)
         => Failed(string.Empty, backend, error) with { NotCached = true };
 
+    // The typed failure LlamaServerUpdateService.AcquireServerAsync throws for this result, so a caller can branch on
+    // the kind of failure rather than on Error's text.
+    internal Exception? Failure { get; init; }
+
+    internal static LlamaServerUpdateResult FailedWith(string serverPath, LlamaServerBackend backend, Exception failure)
+        => Failed(serverPath, backend, failure.Message) with { Failure = failure };
+
     public static LlamaServerUpdateResult Failed(string serverPath, LlamaServerBackend backend, string error)
         => new()
         {

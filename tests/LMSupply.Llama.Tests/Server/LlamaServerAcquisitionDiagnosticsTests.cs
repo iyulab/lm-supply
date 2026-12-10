@@ -50,7 +50,7 @@ public sealed class LlamaServerAcquisitionDiagnosticsTests : IDisposable
             preferredBackend: LlamaServerBackend.Cuda12,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var message = (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message;
+        var message = (await act.Should().ThrowAsync<LlamaServerAcquisitionException>()).Which.Message;
 
         message.Should().Contain("Cuda12",
             "the backend the caller asked for is the first thing a reader needs; printing only the last link of " +
@@ -70,7 +70,7 @@ public sealed class LlamaServerAcquisitionDiagnosticsTests : IDisposable
             preferredBackend: LlamaServerBackend.Cpu,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var message = (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message;
+        var message = (await act.Should().ThrowAsync<LlamaServerAcquisitionException>()).Which.Message;
 
         message.Should().Contain(Build,
             "which release was searched is the difference between 'this build has no asset for me' and " +
@@ -88,7 +88,7 @@ public sealed class LlamaServerAcquisitionDiagnosticsTests : IDisposable
         var act = async () => await downloader.EnsureServerAsync(
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var message = (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Message;
+        var message = (await act.Should().ThrowAsync<LlamaServerAcquisitionException>()).Which.Message;
 
         message.Should().Contain("release",
             "nothing was searched, so naming a backend as the reason is a false lead — this is the exact " +
@@ -115,6 +115,8 @@ public sealed class LlamaServerAcquisitionDiagnosticsTests : IDisposable
         var ex = (await act.Should().ThrowAsync<LlamaServerAcquisitionException>()).Which;
 
         ex.Reason.Should().Be(LlamaServerAcquisitionFailure.NoAssetForPlatform);
+        ex.Should().BeAssignableTo<LMSupply.Exceptions.ModelLoadException>("without a server the model cannot load")
+            .Which.ModelId.Should().Be("llama-server");
         ex.IsPlatformUnsupported.Should().BeTrue(
             "no asset matched for any backend in the chain, so retrying cannot produce one from this release");
         ex.Resolution.RequestedBackend.Should().Be(LlamaServerBackend.Cuda12);
@@ -144,17 +146,19 @@ public sealed class LlamaServerAcquisitionDiagnosticsTests : IDisposable
     }
 
     [Fact]
-    public async Task TheTypedFailure_IsStillAnInvalidOperationException()
+    public async Task TheTypedFailure_IsALoadFailure_NotAProgrammingError()
     {
-        // Consumers on the previous release catch InvalidOperationException here. Narrowing the type
-        // must not silently stop their handler from running.
+        // A server that cannot be acquired keeps the model from loading; InvalidOperationException is left to
+        // programming errors, so a handler of LMSupply load failures sees this one and a handler of misuse does not.
         using var handler = new NoReleasesHandler();
         var downloader = CreateDownloader(handler);
 
         var act = async () => await downloader.EnsureServerAsync(
             cancellationToken: TestContext.Current.CancellationToken);
 
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        var ex = (await act.Should().ThrowAsync<LMSupply.Exceptions.ModelLoadException>()).Which;
+        ex.Should().NotBeAssignableTo<InvalidOperationException>();
+        ex.ModelId.Should().Be("llama-server");
     }
 
     private sealed class UnmatchableAssetsHandler(string build) : HttpMessageHandler

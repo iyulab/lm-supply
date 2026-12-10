@@ -127,7 +127,7 @@ public sealed class LlamaServerDownloadExtractionTests : IDisposable
 
         var act = async () => await downloader.DownloadAsync(asset);
 
-        (await act.Should().ThrowAsync<InvalidOperationException>())
+        (await act.Should().ThrowAsync<LMSupply.Exceptions.ModelDownloadException>())
             .WithMessage("*llama-server*not found*")
             .Which.Message.Should().Contain("some-other-tool",
                 "the error must show what was actually extracted, not just that the binary is missing");

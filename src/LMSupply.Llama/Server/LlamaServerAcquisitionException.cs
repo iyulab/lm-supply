@@ -1,3 +1,5 @@
+using LMSupply.Exceptions;
+
 namespace LMSupply.Llama.Server;
 
 /// <summary>
@@ -18,8 +20,12 @@ namespace LMSupply.Llama.Server;
 /// <see cref="LlamaServerAcquisitionFailure.NoAssetForPlatform"/> says the machine has no build in
 /// that release, while the other reasons are moments that can pass.
 /// </para>
+/// <para>
+/// It is a <see cref="ModelLoadException"/> whose <see cref="ModelLoadException.ModelId"/> is <c>llama-server</c>:
+/// without a server the model cannot be loaded, and a handler of load failures sees this one too.
+/// </para>
 /// </remarks>
-public sealed class LlamaServerAcquisitionException : InvalidOperationException
+public sealed class LlamaServerAcquisitionException : ModelLoadException
 {
     /// <summary>
     /// Creates the exception for a failed resolution.
@@ -29,7 +35,7 @@ public sealed class LlamaServerAcquisitionException : InvalidOperationException
     public LlamaServerAcquisitionException(
         LlamaServerAssetResolution resolution,
         Exception? innerException = null)
-        : base(resolution.Describe(), innerException)
+        : base(resolution.Describe(), "llama-server", innerException!)
     {
         Resolution = resolution;
     }

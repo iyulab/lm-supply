@@ -572,11 +572,11 @@ public sealed class LlamaServerDownloader : IDisposable
             if (!File.Exists(stagedServer))
             {
                 var extracted = string.Join(", ", Directory.EnumerateFileSystemEntries(stagingDir).Select(Path.GetFileName));
-                throw new InvalidOperationException(
+                throw new ModelDownloadException(
                     $"llama-server binary not found at '{serverPath}' after downloading and extracting " +
                     $"'{asset.Name}'. The archive was downloaded successfully but extraction did not " +
                     $"produce the expected executable -- the release's archive layout may have changed. " +
-                    $"Extracted contents: {extracted}.");
+                    $"Extracted contents: {extracted}.", "llama-server");
             }
 
             PublishStagedServer(stagingDir, versionDir, serverPath);

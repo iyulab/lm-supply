@@ -75,6 +75,34 @@ public sealed class OfflineLoadTests : IDisposable
         resolved.Should().Be(seeded);
     }
 
+    // Each candidate of a fallback chain keeps its own typed failure inside the AggregateException, so a host can tell
+    // "no server" from "no model" per candidate without reading messages.
+    [Fact]
+    public async Task AFallbackChain_KeepsEachCandidatesTypedFailure()
+    {
+        const string repoId = "example/some-model-GGUF";
+        var seeded = Path.Combine(_cacheDir, "models--example--some-model-GGUF", "snapshots", "main", "some-model-Q4_K_M.gguf");
+        Directory.CreateDirectory(Path.GetDirectoryName(seeded)!);
+        await File.WriteAllTextAsync(seeded, "placeholder", Ct);
+        var options = new GeneratorOptions
+        {
+            CacheDirectory = _cacheDir,
+            DisableAutoDownload = true,
+            ServerUpdateOptions = new LMSupply.Llama.Server.LlamaServerUpdateOptions
+            {
+                CacheDirectory = Path.Combine(_cacheDir, "server"),
+                ServerBinaryPath = Path.Combine(_cacheDir, "absent", "llama-server"),
+            },
+        };
+
+        var load = () => LocalGenerator.LoadWithFallbackChainAsync([repoId, "example/other-model-GGUF"], options, cancellationToken: Ct);
+
+        var failures = (await load.Should().ThrowAsync<AggregateException>()).Which.InnerExceptions;
+        failures.Should().HaveCount(2);
+        failures[0].Should().BeOfType<ModelNotFoundException>().Which.ModelId.Should().Be("llama-server", "the model is cached; the server is not there");
+        failures[1].Should().BeOfType<ModelNotFoundException>().Which.ModelId.Should().NotBe("llama-server", "this model is not cached");
+    }
+
     // A cache hit is not a download: no Downloading report (a consumer that tracks «did this load download» or shows a
     // download bar saw «100 %» of a 1-byte file on every warm start), one Complete report for the file.
     [Fact]

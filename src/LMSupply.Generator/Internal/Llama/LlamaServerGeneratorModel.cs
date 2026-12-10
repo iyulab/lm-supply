@@ -215,6 +215,27 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
     /// (n_ctx clamped to 512 below the request), Auto falls back to CPU (RAM-bound, no VRAM clamp) and an explicit GPU
     /// pin fails fast instead of silently loading an unusable 512-token context.
     /// </summary>
+    /// <summary>
+    /// The CPU build a floored GPU context falls back to, or why there is none: any failure to acquire it (not cached with
+    /// downloads disabled, no build, an unreachable release host, a build below the security floor) leaves the load on
+    /// the floored GPU context instead of ending it.
+    /// </summary>
+    internal static async Task<(LlamaServerInstallation? Server, string? Error)> TryAcquireCpuServerAsync(
+        LlamaServerUpdateService updateService,
+        bool localFilesOnly,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await updateService.AcquireServerAsync(LlamaServerBackend.Cpu, localFilesOnly, progress, cancellationToken), null);
+        }
+        catch (LMSupplyException ex)
+        {
+            return (null, ex.Message);
+        }
+    }
+
     private static async Task<GgufLoadPlan> BoundContextByVramAsync(
         GgufLoadPlan plan,
         string modelPath,
@@ -262,16 +283,7 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
 
                 // The CPU build replaces the GPU one. CPU is RAM-bound, so the full requested context is kept
                 // (EstimateSafeContextLength returns it for GpuLayerCount=0).
-                LlamaServerInstallation? cpu = null;
-                string? cpuError = null;
-                try
-                {
-                    cpu = await updateService.AcquireServerAsync(LlamaServerBackend.Cpu, options.DisableAutoDownload, progress, cancellationToken);
-                }
-                catch (Exception ex) when (ex is ModelNotFoundException or InvalidOperationException)
-                {
-                    cpuError = ex.Message;
-                }
+                var (cpu, cpuError) = await TryAcquireCpuServerAsync(updateService, options.DisableAutoDownload, progress, cancellationToken);
 
                 if (cpu is not null)
                 {

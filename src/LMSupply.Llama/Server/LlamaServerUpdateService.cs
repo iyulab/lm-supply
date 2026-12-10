@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using LMSupply.Download;
 
@@ -105,7 +106,12 @@ public sealed class LlamaServerUpdateService : IAsyncDisposable
     /// with downloads disabled (<c>DisableAutoDownload</c>) makes no network request at all.
     /// </summary>
     /// <exception cref="LMSupply.Exceptions.ModelNotFoundException"><paramref name="localFilesOnly"/> and no server is cached (<c>ModelId</c> <c>"llama-server"</c>).</exception>
-    /// <exception cref="InvalidOperationException">The server could not be acquired.</exception>
+    /// <exception cref="LMSupply.Exceptions.ModelNotFoundException"><see cref="LlamaServerUpdateOptions.ServerBinaryPath"/> names no file (<c>ModelId</c> <c>"llama-server"</c>).</exception>
+    /// <exception cref="LlamaServerAcquisitionException">No build could be found to download; <see cref="LlamaServerAcquisitionException.Reason"/> says why.</exception>
+    /// <exception cref="LMSupply.Exceptions.ModelDownloadException">The build could not be downloaded (for example <see cref="LMSupply.Exceptions.ModelHostUnreachableException"/>).</exception>
+    /// <exception cref="LMSupply.Exceptions.InferenceBackendVersionException">The only build available is below
+    /// <see cref="LlamaServerVersionRequirements.MinimumSecureBuild"/> and <see cref="LlamaServerUpdateOptions.AllowVulnerableBuild"/>
+    /// is not set; <c>InnerException</c> is why a newer build could not be acquired, when one was tried and failed.</exception>
     public async Task<LlamaServerInstallation> AcquireServerAsync(
         LlamaServerBackend backend,
         bool localFilesOnly,
@@ -117,7 +123,9 @@ public sealed class LlamaServerUpdateService : IAsyncDisposable
             return new LlamaServerInstallation(result.ServerPath, result.Backend, result.NewVersion ?? result.PreviousVersion);
         if (result.NotCached)
             throw new LMSupply.Exceptions.ModelNotFoundException(result.Error!, "llama-server");
-        throw new InvalidOperationException($"Failed to get llama-server: {result.Error}");
+        if (result.Failure is { } failure)
+            ExceptionDispatchInfo.Throw(failure);
+        throw new LMSupply.Exceptions.ModelLoadException($"Failed to get llama-server: {result.Error}", "llama-server");
     }
 
     /// <summary>
@@ -165,6 +173,13 @@ public sealed class LlamaServerUpdateService : IAsyncDisposable
         if (_options.UpdateOnWarmup && !IsPinned && !localFilesOnly)
         {
             result = await CheckAndApplyUpdateAsync(backend, progress, cancellationToken);
+            // The update failed but the installed build is still there: run it, as a load without UpdateOnWarmup would.
+            if (!result.Success && result.Failure is not null && result.PreviousVersion is not null && File.Exists(result.ServerPath))
+            {
+                Trace.TraceWarning(
+                    $"[LlamaServerUpdateService] Updating llama-server failed ({result.Error}); running the installed {result.PreviousVersion}.");
+                result = LlamaServerUpdateResult.NoUpdate(result.ServerPath, backend, result.PreviousVersion);
+            }
             await EnsureCudaRuntimeAsync(result, progress, cancellationToken);
         }
         else
@@ -194,9 +209,11 @@ public sealed class LlamaServerUpdateService : IAsyncDisposable
             return result;
         }
 
+        Exception? updateFailure = null;
         if (!IsPinned && !localFilesOnly)
         {
             var updated = await CheckAndApplyUpdateAsync(backend, progress, cancellationToken);
+            updateFailure = updated.Failure;
             if (updated.Success && !LlamaServerVersionRequirements.IsBelowSecurityFloor(updated.NewVersion ?? updated.PreviousVersion))
             {
                 await EnsureCudaRuntimeAsync(updated, progress, cancellationToken);
@@ -214,9 +231,11 @@ public sealed class LlamaServerUpdateService : IAsyncDisposable
         }
 
         var remedy = IsPinned ? "Pin or supply a newer build" : "The latest build could not be acquired to replace it; try again once GitHub is reachable";
-        return LlamaServerUpdateResult.Failed(
-            result.ServerPath, backend,
-            $"{BelowFloor(version)} {remedy}, or set LlamaServerUpdateOptions.AllowVulnerableBuild to run it anyway.");
+        var message = $"{BelowFloor(version)} {remedy}, or set LlamaServerUpdateOptions.AllowVulnerableBuild to run it anyway.";
+        var minimum = $"b{LlamaServerVersionRequirements.MinimumSecureBuild}";
+        return LlamaServerUpdateResult.FailedWith(result.ServerPath, backend, updateFailure is null
+            ? new LMSupply.Exceptions.InferenceBackendVersionException(message, version, minimum, "llama-server")
+            : new LMSupply.Exceptions.InferenceBackendVersionException(message, version, minimum, "llama-server", updateFailure));
     }
 
     private static string BelowFloor(string? version) =>
@@ -247,9 +266,10 @@ public sealed class LlamaServerUpdateService : IAsyncDisposable
             // fetch below — is entirely their responsibility: no network calls, no state tracking.
             if (!File.Exists(_options.ServerBinaryPath))
             {
-                return LlamaServerUpdateResult.Failed(
+                return LlamaServerUpdateResult.FailedWith(
                     _options.ServerBinaryPath, backend,
-                    $"LlamaServerUpdateOptions.ServerBinaryPath '{_options.ServerBinaryPath}' does not exist.");
+                    new LMSupply.Exceptions.ModelNotFoundException(
+                        $"LlamaServerUpdateOptions.ServerBinaryPath '{_options.ServerBinaryPath}' does not exist.", "llama-server"));
             }
 
             // Its build still decides which flag spellings it parses, so ask the binary itself
@@ -502,8 +522,12 @@ public sealed class LlamaServerUpdateService : IAsyncDisposable
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // Download/update failed, use existing
-                return LlamaServerUpdateResult.Failed(installedExe, backend, ex.Message);
+                // Download/update failed: the installed build stays, and the failure is kept whole for whoever reports it
+                return LlamaServerUpdateResult.Failed(installedExe, backend, ex.Message) with
+                {
+                    PreviousVersion = state.InstalledVersion,
+                    Failure = ex,
+                };
             }
         }
         finally
