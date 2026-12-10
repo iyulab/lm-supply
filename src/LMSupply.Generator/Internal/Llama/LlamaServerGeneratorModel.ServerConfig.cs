@@ -1,3 +1,4 @@
+using LMSupply.Exceptions;
 using System.Diagnostics;
 using System.Globalization;
 using LMSupply.Hardware;
@@ -143,15 +144,15 @@ internal sealed partial class LlamaServerGeneratorModel
         if (llamaOpts.SpeculativeDecoding == SpeculativeDecodingMode.DraftModel
             && string.IsNullOrEmpty(llamaOpts.DraftModelPath))
         {
-            throw new InvalidOperationException(
-                "SpeculativeDecoding = DraftModel requires DraftModelPath to be set.");
+            throw new ArgumentException(
+                "SpeculativeDecoding = DraftModel requires DraftModelPath to be set.", nameof(options));
         }
 
         // Validate YaRN configuration
         if (llamaOpts.RopeScaling == RopeScalingMode.YaRN && !llamaOpts.YarnOriginalContext.HasValue)
         {
-            throw new InvalidOperationException(
-                "RopeScaling = YaRN requires YarnOriginalContext to be set (original training context size, e.g., 4096).");
+            throw new ArgumentException(
+                "RopeScaling = YaRN requires YarnOriginalContext to be set (original training context size, e.g., 4096).", nameof(options));
         }
 
         return new LlamaServerConfig
@@ -476,6 +477,19 @@ internal sealed partial class LlamaServerGeneratorModel
         /// <summary>Provider was an explicit GPU pin: surface an error instead of silently loading 512.</summary>
         FailFast
     }
+
+    /// <summary>
+    /// The failure of a load on a GPU the caller pinned when its free memory leaves room only for the unusable floor
+    /// (<see cref="FlooredContextAction.FailFast"/>).
+    /// </summary>
+    internal static InsufficientGpuMemoryException FlooredContextFailure(LlamaServerBackend backend, int safeContext, int requestedContext) =>
+        new(
+            $"[LlamaServerGeneratorModel] GPU backend '{backend}' can only provide a {safeContext}-token context " +
+            $"(requested {requestedContext}) - VRAM is insufficient for a usable context. " +
+            $"Pin ExecutionProvider.Cpu or free VRAM.",
+            requestedContext,
+            safeContext,
+            backend.ToString());
 
     /// <summary>
     /// Decides how to recover when the VRAM-aware context estimate is floored to an unusable value.

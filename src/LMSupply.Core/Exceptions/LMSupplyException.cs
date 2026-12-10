@@ -455,6 +455,39 @@ public class InferenceBackendVersionException : ModelLoadException
 }
 
 /// <summary>
+/// Exception thrown when a model is loaded on a GPU the caller pinned and the GPU's free memory leaves room for only an
+/// unusably small context. <see cref="AvailableContextLength"/> and <see cref="RequestedContextLength"/> say how far
+/// short it is; <see cref="Backend"/> names the GPU backend. Loading on the CPU, or freeing GPU memory, avoids it.
+/// </summary>
+public class InsufficientGpuMemoryException : ModelLoadException
+{
+    /// <summary>The context length, in tokens, the caller asked for.</summary>
+    public int RequestedContextLength { get; }
+
+    /// <summary>The context length, in tokens, the GPU's free memory leaves room for.</summary>
+    public int AvailableContextLength { get; }
+
+    /// <summary>The GPU backend the model was to be loaded on (for example <c>Cuda12</c> or <c>Vulkan</c>).</summary>
+    public string Backend { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="InsufficientGpuMemoryException"/> class.
+    /// </summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="requestedContextLength">The context length asked for.</param>
+    /// <param name="availableContextLength">The context length the GPU leaves room for.</param>
+    /// <param name="backend">The GPU backend.</param>
+    /// <param name="modelId">The model, when known.</param>
+    public InsufficientGpuMemoryException(string message, int requestedContextLength, int availableContextLength, string backend, string? modelId = null)
+        : base(message, modelId)
+    {
+        RequestedContextLength = requestedContextLength;
+        AvailableContextLength = availableContextLength;
+        Backend = backend;
+    }
+}
+
+/// <summary>
 /// Exception thrown when a request is refused because the process's managed memory is over the budget a memory-aware
 /// generator was given. <see cref="UsedBytes"/> and <see cref="LimitBytes"/> say by how much.
 /// </summary>

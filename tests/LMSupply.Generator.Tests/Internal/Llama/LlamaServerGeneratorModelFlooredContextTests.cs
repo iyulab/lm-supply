@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using LMSupply;
 using LMSupply.Generator.Internal.Llama;
+using LMSupply.Hardware;
 using LMSupply.Llama.Server;
 
 namespace LMSupply.Generator.Tests.Internal.Llama;
@@ -81,5 +82,41 @@ public class LlamaServerGeneratorModelFlooredContextTests
             ExecutionProvider.Cpu, LlamaServerBackend.Cpu, safeContext: Floor, requestedContext: Requested);
 
         action.Should().Be(LlamaServerGeneratorModel.FlooredContextAction.Proceed);
+    }
+
+    // ─── The failure a pinned GPU load throws: typed, with how far short it is ───
+
+    [Fact]
+    public void FlooredContextFailure_IsTypedModelLoadFailure_WithContextLengthsAndBackend()
+    {
+        var ex = LlamaServerGeneratorModel.FlooredContextFailure(LlamaServerBackend.Vulkan, safeContext: Floor, requestedContext: Requested);
+
+        ex.Should().BeAssignableTo<LMSupply.Exceptions.ModelLoadException>();
+        ex.RequestedContextLength.Should().Be(Requested);
+        ex.AvailableContextLength.Should().Be(Floor);
+        ex.Backend.Should().Be("Vulkan");
+        ex.Message.Should().Contain("512-token context").And.Contain("requested 4096");
+    }
+
+    // ─── Option combinations a load cannot start with are the caller's argument errors ───
+
+    [Fact]
+    public void BuildServerConfig_DraftModelWithoutPath_ThrowsArgumentException()
+    {
+        var act = () => LlamaServerGeneratorModel.BuildServerConfig(
+            "model.gguf", Requested, new LMSupply.Generator.LlamaOptions { SpeculativeDecoding = SpeculativeDecodingMode.DraftModel },
+            LlamaServerBackend.Cpu, null, new LMSupply.Generator.GeneratorOptions(), null);
+
+        act.Should().Throw<ArgumentException>().Which.ParamName.Should().Be("options");
+    }
+
+    [Fact]
+    public void BuildServerConfig_YarnWithoutOriginalContext_ThrowsArgumentException()
+    {
+        var act = () => LlamaServerGeneratorModel.BuildServerConfig(
+            "model.gguf", Requested, new LMSupply.Generator.LlamaOptions { RopeScaling = RopeScalingMode.YaRN },
+            LlamaServerBackend.Cpu, null, new LMSupply.Generator.GeneratorOptions(), null);
+
+        act.Should().Throw<ArgumentException>().Which.ParamName.Should().Be("options");
     }
 }

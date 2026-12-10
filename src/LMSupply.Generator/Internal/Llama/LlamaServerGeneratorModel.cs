@@ -253,10 +253,7 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
         switch (DecideFlooredContextAction(options.Provider, backend, safeContext, contextLength))
         {
             case FlooredContextAction.FailFast:
-                throw new InvalidOperationException(
-                    $"[LlamaServerGeneratorModel] GPU backend '{backend}' can only provide a {safeContext}-token context " +
-                    $"(requested {contextLength}) - VRAM is insufficient for a usable context. " +
-                    $"Pin ExecutionProvider.Cpu or free VRAM.");
+                throw FlooredContextFailure(backend, safeContext, contextLength);
 
             case FlooredContextAction.FallBackToCpu:
                 Trace.TraceWarning(

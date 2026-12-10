@@ -1,3 +1,4 @@
+using LMSupply.Exceptions;
 using LMSupply.Download;
 using LMSupply.Llama.Gguf;
 using LMSupply.Embedder.Utils;
@@ -138,8 +139,8 @@ internal sealed class LlamaServerEmbeddingModel : IEmbeddingModel
                 throw;
             }
 
-            throw new InvalidOperationException(
-                $"Failed to determine embedding dimensions: {ex.Message}", ex);
+            throw new ModelLoadException(
+                $"Failed to determine embedding dimensions: {ex.Message}", modelId: null, ex);
         }
 
         // What the server was actually asked to do — not the option as requested (Max is sent as Last).
