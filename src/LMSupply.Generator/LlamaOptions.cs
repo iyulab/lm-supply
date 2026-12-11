@@ -53,9 +53,10 @@ public sealed class LlamaOptions
     public float? RopeFrequencyScale { get; set; }
 
     /// <summary>
-    /// Gets or sets whether to use Flash Attention for improved performance.
-    /// Requires compatible GPU (CUDA compute capability 7.0+).
-    /// Defaults to false for compatibility.
+    /// Gets or sets whether to use Flash Attention: <c>true</c> turns it on, <c>false</c> turns it off, and
+    /// <c>null</c> (the default) lets llama-server decide per device.
+    /// A quantized V cache (<see cref="TypeV"/> <c>Q8_0</c> or <c>Q4_0</c>) needs it: with <c>false</c>,
+    /// <c>TypeV = Auto</c> keeps the V cache at f16 and an explicitly quantized <see cref="TypeV"/> is rejected.
     /// </summary>
     public bool? FlashAttention { get; set; }
 
@@ -253,7 +254,7 @@ public sealed class LlamaOptions
             totalLayers);
 
         var profile = HardwareProfile.Current;
-        var flashAttention = fitResult.GpuLayerCount != 0 && ShouldEnableFlashAttention(profile);
+        bool? flashAttention = fitResult.GpuLayerCount != 0 && ShouldEnableFlashAttention(profile) ? true : null;
 
         // The count alone: it is exact for these layers, and a ratio derived from it would take precedence
         // and be turned back into a count — rounding can lose a layer on the way (20/33 -> 19).
@@ -278,11 +279,10 @@ public sealed class LlamaOptions
     {
         var profile = HardwareProfile.Current;
 
-        // FlashAttention support depends on GPU vendor and tier
-        // - NVIDIA CUDA: Compute capability 7.0+ (Volta and newer)
-        // - Apple Metal: Supported on Apple Silicon
-        // - Vulkan/Hip: Not reliably supported, disable by default
-        var flashAttention = ShouldEnableFlashAttention(profile);
+        // Flash Attention is turned on where it is known to work (NVIDIA compute capability 7.0+ and Apple
+        // Silicon at the High tier and above); elsewhere the choice is left to llama-server (null), which
+        // decides per device.
+        bool? flashAttention = ShouldEnableFlashAttention(profile) ? true : null;
 
         return profile.Tier switch
         {
@@ -313,7 +313,6 @@ public sealed class LlamaOptions
                 GpuLayerCount = -1,
                 BatchSize = 1024,            // Increased for better TTFT
                 UBatchSize = 512,
-                FlashAttention = false,      // Conservative for mid-range
                 UseMemoryMap = true,
                 UseMemoryLock = false,
                 TypeK = KvCacheQuantizationType.Q4_0,  // More aggressive quantization for memory
@@ -324,7 +323,6 @@ public sealed class LlamaOptions
                 GpuLayerCount = 0,            // CPU only for safety
                 BatchSize = 512,             // Reasonable batch for prompt processing
                 UBatchSize = 256,
-                FlashAttention = false,
                 UseMemoryMap = true,
                 UseMemoryLock = false
                 // No KV cache quantization for CPU (default F16)
@@ -333,7 +331,8 @@ public sealed class LlamaOptions
     }
 
     /// <summary>
-    /// Determines if FlashAttention should be enabled based on hardware.
+    /// Whether to turn Flash Attention on for this hardware. <c>false</c> means "do not force it", not "turn it off":
+    /// the presets then leave it unset for llama-server to decide.
     /// </summary>
     private static bool ShouldEnableFlashAttention(HardwareProfile profile)
     {
@@ -351,8 +350,7 @@ public sealed class LlamaOptions
             // Apple Silicon: Metal supports FlashAttention
             GpuVendor.Apple => true,
 
-            // AMD/Intel/Others: Vulkan and Hip backends don't reliably support FlashAttention
-            // Wait for llama.cpp to improve Vulkan FlashAttention support
+            // AMD/Intel/Others: not forced — llama-server decides per device
             _ => false
         };
     }

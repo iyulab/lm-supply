@@ -95,9 +95,11 @@ public sealed class LlamaServerConfig
     public int Parallel { get; init; } = 1;
 
     /// <summary>
-    /// Enable Flash Attention.
+    /// Flash Attention: <c>true</c> turns it on, <c>false</c> turns it off, and <c>null</c> (the default) leaves the
+    /// choice to llama-server, which decides per device. A quantized V cache needs it on — llama-server refuses to
+    /// start with it off.
     /// </summary>
-    public bool FlashAttention { get; init; }
+    public bool? FlashAttention { get; init; }
 
     #region KV Cache Options
 

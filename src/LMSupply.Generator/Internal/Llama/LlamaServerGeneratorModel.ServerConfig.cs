@@ -91,7 +91,7 @@ internal sealed partial class LlamaServerGeneratorModel
                 geometry.TotalBytes(
                     contextLength,
                     ResolveKvCacheType(llamaOpts.TypeK, backend, serverVersion),
-                    ResolveKvCacheType(llamaOpts.TypeV, backend, serverVersion),
+                    ResolveValueCacheType(llamaOpts.TypeV, llamaOpts.FlashAttention, backend, serverVersion),
                     Math.Max(1, options.MaxConcurrentRequests),
                     (int)(llamaOpts.UBatchSize ?? KvCacheGeometry.DefaultUBatch)),
                 availableVram,
@@ -169,10 +169,10 @@ internal sealed partial class LlamaServerGeneratorModel
                 additionalArgs,
                 Environment.GetEnvironmentVariable(PromptCacheLimitEnvVar),
                 HardwareProfile.Current.SystemMemoryBytes),
-            FlashAttention = llamaOpts.FlashAttention ?? false,
+            FlashAttention = llamaOpts.FlashAttention,
             // Phase 1: KV cache quantization
             CacheTypeK = ResolveKvCacheType(llamaOpts.TypeK, backend, serverVersion),
-            CacheTypeV = ResolveKvCacheType(llamaOpts.TypeV, backend, serverVersion),
+            CacheTypeV = ResolveValueCacheType(llamaOpts.TypeV, llamaOpts.FlashAttention, backend, serverVersion),
             // Phase 1: Memory options
             UseMemoryMap = llamaOpts.UseMemoryMap,
             UseMemoryLock = llamaOpts.UseMemoryLock,
@@ -280,6 +280,36 @@ internal sealed partial class LlamaServerGeneratorModel
             args.AddRange(llamaOpts.AdditionalArgs);
 
         return args;
+    }
+
+    /// <summary>
+    /// The V cache type, given whether Flash Attention is turned off. llama-server refuses to start with a quantized V
+    /// cache and Flash Attention off, so with <paramref name="flashAttention"/> <c>false</c> an automatic type keeps
+    /// V at f16 (the K cache can still be quantized), and an explicitly quantized type is rejected here, with the
+    /// reason, instead of as a failed start.
+    /// </summary>
+    internal static string? ResolveValueCacheType(
+        KvCacheQuantizationType type,
+        bool? flashAttention,
+        LlamaServerBackend backend,
+        string? serverVersion)
+    {
+        if (flashAttention != false)
+            return ResolveKvCacheType(type, backend, serverVersion);
+
+        if (type == KvCacheQuantizationType.Auto)
+            return null;
+
+        var resolved = ResolveKvCacheType(type, backend, serverVersion);
+        if (resolved is "q8_0" or "q4_0")
+        {
+            throw new InvalidOperationException(
+                $"LlamaOptions.TypeV = {type} needs Flash Attention, and LlamaOptions.FlashAttention is false: " +
+                "llama-server cannot quantize the V cache without it. Leave FlashAttention unset (or true), " +
+                "or set TypeV to Auto or F16.");
+        }
+
+        return resolved;
     }
 
     internal static string? ResolveKvCacheType(

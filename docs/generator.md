@@ -794,10 +794,10 @@ var autoOptions = LlamaOptions.GetOptimalForHardware();
 
 | Tier | BatchSize | UBatchSize | FlashAttention | TypeK/TypeV | GpuLayerCount |
 |------|-----------|------------|----------------|-------------|---------------|
-| Ultra | 4096 | 1024 | true | Q8_0 | -1 (all GPU) |
-| High | 2048 | 512 | true | Q8_0 | -1 (all GPU) |
-| Medium | 1024 | 512 | false | Q4_0 | -1 (all GPU) |
-| Low | 512 | 256 | false | F16 | 0 (CPU only) |
+| Ultra | 4096 | 1024 | true on NVIDIA compute 7.0+ and Apple Silicon, else unset | Q8_0 | -1 (all GPU) |
+| High | 2048 | 512 | true on NVIDIA compute 7.0+ and Apple Silicon, else unset | Q8_0 | -1 (all GPU) |
+| Medium | 1024 | 512 | unset (llama-server decides) | Q4_0 | -1 (all GPU) |
+| Low | 512 | 256 | unset (llama-server decides) | F16 | 0 (CPU only) |
 
 ### Performance Tuning Guide
 
@@ -832,8 +832,8 @@ var options = new GeneratorOptions
         TypeK = KvCacheQuantizationType.Q4_0,  // Aggressive KV quantization
         TypeV = KvCacheQuantizationType.Q4_0,
         BatchSize = 256,          // Smaller batch size
-        UBatchSize = 128,
-        FlashAttention = false    // May save memory on some GPUs
+        UBatchSize = 128
+        // FlashAttention stays unset: a quantized V cache needs it, and false would turn it off
     }
 };
 ```

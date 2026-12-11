@@ -94,6 +94,19 @@ public sealed partial class LlamaServerProcess
         return args;
     }
 
+    /// <summary>
+    /// The <c>--flash-attn</c> argument for <paramref name="flashAttention"/>: <c>on</c>, <c>off</c>, or nothing when
+    /// it is not set, so llama-server's own default (<c>auto</c> since b8795, which also made the value mandatory)
+    /// decides. Omitting the flag for <c>false</c> would not turn Flash Attention off. <c>off</c> is the same value
+    /// form as <c>on</c>, which every build the library launches has been given, so it needs no build check.
+    /// </summary>
+    internal static IReadOnlyList<string> FlashAttentionArguments(bool? flashAttention) => flashAttention switch
+    {
+        true => ["--flash-attn", "on"],
+        false => ["--flash-attn", "off"],
+        null => [],
+    };
+
     /// <summary>The <c>--api-key</c>/<c>--api-key-file</c> argument in <paramref name="args"/>, if any.</summary>
     internal static string? FindApiKeyArgument(IReadOnlyList<string>? args)
     {
@@ -132,13 +145,7 @@ public sealed partial class LlamaServerProcess
             args.Add(_config.UBatchSize.Value.ToString(CultureInfo.InvariantCulture));
         }
 
-        if (_config.FlashAttention)
-        {
-            // llama.cpp b8795+ requires an explicit value (on|off|auto).
-            // Older builds that accepted the boolean form are no longer distributed via LMSupply.
-            args.Add("--flash-attn");
-            args.Add("on");
-        }
+        args.AddRange(FlashAttentionArguments(_config.FlashAttention));
 
         // KV cache quantization (Phase 1)
         if (!string.IsNullOrEmpty(_config.CacheTypeK))

@@ -21,6 +21,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 - **A load with `UpdateOnWarmup` runs the installed llama-server when the update to a newer build fails.** The failure of the update ended the load, although the installed build was there to run; it is now a warning, as it is for a load without that option. A GPU load that falls back to the CPU build for a usable context also keeps its floored context, instead of failing, when the CPU build cannot be downloaded because the release host is unreachable.
 
+- **Breaking: `LlamaOptions.FlashAttention = false` turns Flash Attention off.** It used to add no argument, and llama-server's default is `auto`, so `false` left the choice to the server — which turns it on where the device supports it. `false` now passes `--flash-attn off`, `true` passes `on`, and unset (`null`) leaves it to the server. llama-server cannot quantize the V cache with Flash Attention off, so with `false` a `TypeV` of `Auto` keeps the V cache at f16 (the K cache is still quantized), and an explicit `TypeV = Q8_0` or `Q4_0` is rejected with `InvalidOperationException` before the server starts. The automatic options (`GetOptimalForHardware`, and the options chosen when none are given) no longer set `false`; where they did, they now leave it unset, which is what the server already did. `LlamaServerConfig.FlashAttention` is `bool?` with the same meaning. **Migration**: code that set `false` and wants the old behaviour removes the setting; code that sets `false` together with a quantized `TypeV` chooses one of the two.
+
 ## [0.145.0] - 2026-12-19
 
 ### Added

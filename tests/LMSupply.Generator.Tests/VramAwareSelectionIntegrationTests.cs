@@ -64,7 +64,7 @@ public class VramAwareSelectionIntegrationTests
         var options = LlamaOptions.GetOptimalForHardware(
             gpu, model.EstimatedSizeBytes ?? 2_000_000_000L);
         options.GpuLayerCount.Should().Be(0);
-        options.FlashAttention.Should().Be(false);
+        options.FlashAttention.Should().BeNull("a CPU-only fit does not force Flash Attention; llama-server decides");
     }
 
     [Fact]

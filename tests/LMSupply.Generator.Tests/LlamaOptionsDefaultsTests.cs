@@ -66,6 +66,51 @@ public class LlamaOptionsDefaultsTests
         result.Should().Be(expected);
     }
 
+    // ─── ResolveValueCacheType ────────────────────────────────────────────
+    // llama-server refuses to start with a quantized V cache and Flash Attention off.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(true)]
+    public void ResolveValueCacheType_FlashAttentionNotOff_QuantizesLikeK(bool? flashAttention)
+    {
+        LlamaServerGeneratorModel.ResolveValueCacheType(
+                KvCacheQuantizationType.Auto, flashAttention, LlamaServerBackend.Metal, "b8863")
+            .Should().Be("q8_0");
+        LlamaServerGeneratorModel.ResolveValueCacheType(
+                KvCacheQuantizationType.Q4_0, flashAttention, LlamaServerBackend.Metal, "b8863")
+            .Should().Be("q4_0");
+    }
+
+    [Fact]
+    public void ResolveValueCacheType_FlashAttentionOff_AutoKeepsVAtF16()
+    {
+        LlamaServerGeneratorModel.ResolveValueCacheType(
+                KvCacheQuantizationType.Auto, false, LlamaServerBackend.Metal, "b8863")
+            .Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(KvCacheQuantizationType.Q8_0)]
+    [InlineData(KvCacheQuantizationType.Q4_0)]
+    public void ResolveValueCacheType_FlashAttentionOff_ExplicitQuantizedV_IsRejectedWithTheReason(
+        KvCacheQuantizationType type)
+    {
+        var act = () => LlamaServerGeneratorModel.ResolveValueCacheType(
+            type, false, LlamaServerBackend.Metal, "b8863");
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*TypeV*needs Flash Attention*FlashAttention is false*");
+    }
+
+    [Theory]
+    [InlineData(KvCacheQuantizationType.F16, null)]
+    [InlineData(KvCacheQuantizationType.F32, "f32")]
+    public void ResolveValueCacheType_FlashAttentionOff_UnquantizedVPasses(
+        KvCacheQuantizationType type, string? expected)
+    {
+        LlamaServerGeneratorModel.ResolveValueCacheType(type, false, LlamaServerBackend.Metal, "b8863")
+            .Should().Be(expected);
+    }
+
     // ─── ResolveSpecType ──────────────────────────────────────────────────
     // b8994 renamed --spec-type ngram → ngram-simple.
     [Theory]

@@ -306,10 +306,12 @@ completion) — never as a quoted string, which the server rejects with HTTP 400
 
 | Hardware Tier | GPU Layers | Batch Size | KV Cache | Flash Attention |
 |---------------|------------|------------|----------|-----------------|
-| Ultra (32GB+ VRAM) | All | 4096 | Q8_0 | Yes |
-| High (12-32GB VRAM) | All | 2048 | Q8_0 | Yes |
-| Medium (6-12GB VRAM) | All | 1024 | Q4_0 | No |
-| Low (< 6GB or CPU) | 0 | 512 | F16 | No |
+| Ultra (32GB+ VRAM) | All | 4096 | Q8_0 | On (NVIDIA compute 7.0+, Apple Silicon); else server decides |
+| High (12-32GB VRAM) | All | 2048 | Q8_0 | On (NVIDIA compute 7.0+, Apple Silicon); else server decides |
+| Medium (6-12GB VRAM) | All | 1024 | Q4_0 | Server decides |
+| Low (< 6GB or CPU) | 0 | 512 | F16 | Server decides |
+
+"Server decides" leaves `FlashAttention` unset, so llama-server's `auto` chooses per device. `false` turns it off, which a quantized V cache cannot run without.
 
 ```csharp
 var options = new GeneratorOptions
