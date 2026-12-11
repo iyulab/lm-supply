@@ -115,8 +115,14 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
         // to start a new server, and measuring free memory while this model's own server holds it would count
         // that server against itself (a reload of a model whose server is still pooled would come up smaller, or
         // on CPU). An idle server of this model that is too small is superseded: stopped before memory is read.
+        // Options the caller chose shape the server, and a server started with other options is not theirs to share.
+        // Options the library chose are sized to the host as it was at each load, so they would differ between a load
+        // and a reload while the first server holds memory; only what the caller chose of them identifies the server.
+        var launchIdentity = LaunchIdentity(
+            BuildServerConfig(modelPath, contextLength, llamaOpts, backend, serverVersion, options, ggufMetadata),
+            callerChoseLlamaOptions: options.LlamaOptions is not null);
         var sharedContext = backend != LlamaServerBackend.Cpu
-            ? LlamaServerPool.Instance.FindSharableContext(modelPath, backend, ServerMode.Generation, contextLength)
+            ? LlamaServerPool.Instance.FindSharableContext(modelPath, backend, ServerMode.Generation, contextLength, launchIdentity)
             : null;
         if (backend != LlamaServerBackend.Cpu && sharedContext is null)
         {
@@ -162,7 +168,7 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
 
         (serverPath, backend, serverVersion, llamaOpts, contextLength, var sizingDecided) = plan;
 
-        var serverConfig = BuildServerConfig(modelPath, contextLength, llamaOpts, backend, serverVersion, options, ggufMetadata);
+        var serverConfig = BuildServerConfig(modelPath, contextLength, llamaOpts, backend, serverVersion, options, ggufMetadata, launchIdentity);
 
         // 4. Lease server from pool with OOM retry (reduces GPU layers on failure)
         var plannedGpuLayers = serverConfig.GpuLayers;

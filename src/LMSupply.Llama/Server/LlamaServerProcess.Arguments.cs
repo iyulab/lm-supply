@@ -123,146 +123,177 @@ public sealed partial class LlamaServerProcess
         return null;
     }
 
-    private string BuildArguments()
+    private string BuildArguments() => string.Join(" ", BuildArgumentList(_config, _port));
+
+    /// <summary>
+    /// The arguments <see cref="BuildArgumentList"/> gives <paramref name="config"/>, without <c>--port</c> and
+    /// <c>--ctx-size</c> (the pool matches the context on its own, and a larger one is shared): two configurations
+    /// with the same identity run the same server, so one can share the other's. With <paramref name="only"/>, just
+    /// those arguments and their values are kept.
+    /// </summary>
+    internal static string LaunchIdentityOf(LlamaServerConfig config, IReadOnlyCollection<string>? only = null)
+    {
+        var args = BuildArgumentList(config, port: 0);
+        var kept = new List<string>(args.Count);
+        for (var i = 0; i < args.Count; i++)
+        {
+            var takesValue = i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal);
+            var drop = only is null ? args[i] is "--port" or "--ctx-size" : !only.Contains(args[i]);
+            if (drop)
+            {
+                if (takesValue)
+                    i++; // and its value
+                continue;
+            }
+
+            kept.Add(args[i]);
+            if (takesValue)
+                kept.Add(args[++i]);
+        }
+
+        return string.Join(" ", kept);
+    }
+
+    internal static List<string> BuildArgumentList(LlamaServerConfig config, int port)
     {
         var args = new List<string>
         {
-            "--model", $"\"{_config.ModelPath}\"",
-            "--port", _port.ToString(CultureInfo.InvariantCulture),
-            "--ctx-size", _config.ContextSize.ToString(CultureInfo.InvariantCulture),
-            "--n-gpu-layers", _config.GpuLayers.ToString(CultureInfo.InvariantCulture),
-            "--batch-size", _config.BatchSize.ToString(CultureInfo.InvariantCulture),
-            "--parallel", _config.Parallel.ToString(CultureInfo.InvariantCulture),
+            "--model", $"\"{config.ModelPath}\"",
+            "--port", port.ToString(CultureInfo.InvariantCulture),
+            "--ctx-size", config.ContextSize.ToString(CultureInfo.InvariantCulture),
+            "--n-gpu-layers", config.GpuLayers.ToString(CultureInfo.InvariantCulture),
+            "--batch-size", config.BatchSize.ToString(CultureInfo.InvariantCulture),
+            "--parallel", config.Parallel.ToString(CultureInfo.InvariantCulture),
             "--host", LoopbackHost, // Only listen on loopback for security
             "--cont-batching",     // Enable continuous batching for better throughput
             "--jinja"              // Enable Jinja template processing for native tool calling support
         };
 
         // Physical batch size for VRAM efficiency
-        if (_config.UBatchSize.HasValue)
+        if (config.UBatchSize.HasValue)
         {
             args.Add("--ubatch-size");
-            args.Add(_config.UBatchSize.Value.ToString(CultureInfo.InvariantCulture));
+            args.Add(config.UBatchSize.Value.ToString(CultureInfo.InvariantCulture));
         }
 
-        args.AddRange(FlashAttentionArguments(_config.FlashAttention));
+        args.AddRange(FlashAttentionArguments(config.FlashAttention));
 
         // KV cache quantization (Phase 1)
-        if (!string.IsNullOrEmpty(_config.CacheTypeK))
+        if (!string.IsNullOrEmpty(config.CacheTypeK))
         {
             args.Add("--cache-type-k");
-            args.Add(_config.CacheTypeK);
+            args.Add(config.CacheTypeK);
         }
 
-        if (!string.IsNullOrEmpty(_config.CacheTypeV))
+        if (!string.IsNullOrEmpty(config.CacheTypeV))
         {
             args.Add("--cache-type-v");
-            args.Add(_config.CacheTypeV);
+            args.Add(config.CacheTypeV);
         }
 
         // Memory options (Phase 1) — spelling depends on the build, see ResolveLoadModeArgs.
-        args.AddRange(ResolveLoadModeArgs(_config.UseMemoryMap, _config.UseMemoryLock, _config.ServerVersion));
+        args.AddRange(ResolveLoadModeArgs(config.UseMemoryMap, config.UseMemoryLock, config.ServerVersion));
 
         // GPU options (Phase 1)
-        if (_config.MainGpu.HasValue)
+        if (config.MainGpu.HasValue)
         {
             args.Add("--main-gpu");
-            args.Add(_config.MainGpu.Value.ToString(CultureInfo.InvariantCulture));
+            args.Add(config.MainGpu.Value.ToString(CultureInfo.InvariantCulture));
         }
 
         // RoPE options (Phase 1)
-        if (_config.RopeFreqBase.HasValue)
+        if (config.RopeFreqBase.HasValue)
         {
             args.Add("--rope-freq-base");
-            args.Add(_config.RopeFreqBase.Value.ToString("F1", CultureInfo.InvariantCulture));
+            args.Add(config.RopeFreqBase.Value.ToString("F1", CultureInfo.InvariantCulture));
         }
 
-        if (_config.RopeFreqScale.HasValue)
+        if (config.RopeFreqScale.HasValue)
         {
             args.Add("--rope-freq-scale");
-            args.Add(_config.RopeFreqScale.Value.ToString("F4", CultureInfo.InvariantCulture));
+            args.Add(config.RopeFreqScale.Value.ToString("F4", CultureInfo.InvariantCulture));
         }
 
         // Speculative decoding
-        if (!string.IsNullOrEmpty(_config.SpecType))
+        if (!string.IsNullOrEmpty(config.SpecType))
         {
             args.Add("--spec-type");
-            args.Add(_config.SpecType);
+            args.Add(config.SpecType);
         }
 
-        if (!string.IsNullOrEmpty(_config.ModelDraft))
+        if (!string.IsNullOrEmpty(config.ModelDraft))
         {
             args.Add("--model-draft");
-            args.Add($"\"{_config.ModelDraft}\"");
+            args.Add($"\"{config.ModelDraft}\"");
         }
 
         // YaRN RoPE scaling
-        if (!string.IsNullOrEmpty(_config.RopeScaling))
+        if (!string.IsNullOrEmpty(config.RopeScaling))
         {
             args.Add("--rope-scaling");
-            args.Add(_config.RopeScaling);
+            args.Add(config.RopeScaling);
         }
 
-        if (_config.YarnOriginalContext.HasValue)
+        if (config.YarnOriginalContext.HasValue)
         {
             args.Add("--yarn-orig-ctx");
-            args.Add(_config.YarnOriginalContext.Value.ToString(CultureInfo.InvariantCulture));
+            args.Add(config.YarnOriginalContext.Value.ToString(CultureInfo.InvariantCulture));
         }
 
-        if (_config.YarnExtensionFactor.HasValue)
+        if (config.YarnExtensionFactor.HasValue)
         {
             args.Add("--yarn-ext-factor");
-            args.Add(_config.YarnExtensionFactor.Value.ToString("F4", CultureInfo.InvariantCulture));
+            args.Add(config.YarnExtensionFactor.Value.ToString("F4", CultureInfo.InvariantCulture));
         }
 
-        if (_config.YarnAttentionFactor.HasValue)
+        if (config.YarnAttentionFactor.HasValue)
         {
             args.Add("--yarn-attn-factor");
-            args.Add(_config.YarnAttentionFactor.Value.ToString("F4", CultureInfo.InvariantCulture));
+            args.Add(config.YarnAttentionFactor.Value.ToString("F4", CultureInfo.InvariantCulture));
         }
 
-        if (_config.YarnBetaFast.HasValue)
+        if (config.YarnBetaFast.HasValue)
         {
             args.Add("--yarn-beta-fast");
-            args.Add(_config.YarnBetaFast.Value.ToString("F4", CultureInfo.InvariantCulture));
+            args.Add(config.YarnBetaFast.Value.ToString("F4", CultureInfo.InvariantCulture));
         }
 
-        if (_config.YarnBetaSlow.HasValue)
+        if (config.YarnBetaSlow.HasValue)
         {
             args.Add("--yarn-beta-slow");
-            args.Add(_config.YarnBetaSlow.Value.ToString("F4", CultureInfo.InvariantCulture));
+            args.Add(config.YarnBetaSlow.Value.ToString("F4", CultureInfo.InvariantCulture));
         }
 
         // Multimodal projector (Phase 3)
-        if (!string.IsNullOrEmpty(_config.MultimodalProjector))
+        if (!string.IsNullOrEmpty(config.MultimodalProjector))
         {
             args.Add("--mmproj");
-            args.Add($"\"{_config.MultimodalProjector}\"");
+            args.Add($"\"{config.MultimodalProjector}\"");
         }
 
         // LoRA adapter (Phase 3)
-        if (!string.IsNullOrEmpty(_config.LoraPath))
+        if (!string.IsNullOrEmpty(config.LoraPath))
         {
-            if (_config.LoraScale.HasValue)
+            if (config.LoraScale.HasValue)
             {
                 args.Add("--lora-scaled");
-                args.Add($"\"{_config.LoraPath}\"");
-                args.Add(_config.LoraScale.Value.ToString("F2", CultureInfo.InvariantCulture));
+                args.Add($"\"{config.LoraPath}\"");
+                args.Add(config.LoraScale.Value.ToString("F2", CultureInfo.InvariantCulture));
             }
             else
             {
                 args.Add("--lora");
-                args.Add($"\"{_config.LoraPath}\"");
+                args.Add($"\"{config.LoraPath}\"");
             }
         }
 
-        args.AddRange(ModeArguments(_config.Mode, _config.Pooling, _config.PromptCacheLimitMiB));
+        args.AddRange(ModeArguments(config.Mode, config.Pooling, config.PromptCacheLimitMiB));
 
-        if (_config.AdditionalArgs != null)
+        if (config.AdditionalArgs != null)
         {
-            args.AddRange(_config.AdditionalArgs);
+            args.AddRange(config.AdditionalArgs);
         }
 
-        return string.Join(" ", args);
+        return args;
     }
 }

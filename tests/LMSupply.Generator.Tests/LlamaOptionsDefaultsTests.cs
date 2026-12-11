@@ -111,6 +111,30 @@ public class LlamaOptionsDefaultsTests
             .Should().Be(expected);
     }
 
+    // ─── LaunchIdentity ───────────────────────────────────────────────────
+    // Options the library sized to the host differ between a load and a reload while the first server holds memory,
+    // so without caller LlamaOptions only what came from GeneratorOptions tells servers apart.
+    [Fact]
+    public void LaunchIdentity_WithoutCallerOptions_KeepsOnlyGeneratorOptionArguments()
+    {
+        static LMSupply.Llama.Server.LlamaServerConfig Config(int parallel, int batch, string? kv) => new()
+        {
+            ModelPath = "/models/qwen.gguf", Parallel = parallel, BatchSize = batch, CacheTypeK = kv, PromptCacheLimitMiB = 2048,
+        };
+
+        var sized = LlamaServerGeneratorModel.LaunchIdentity(Config(1, 4096, "q8_0"), callerChoseLlamaOptions: false);
+
+        sized.Should().Be(LlamaServerGeneratorModel.LaunchIdentity(Config(1, 1024, "q4_0"), callerChoseLlamaOptions: false));
+        sized.Should().NotBe(LlamaServerGeneratorModel.LaunchIdentity(Config(4, 4096, "q8_0"), callerChoseLlamaOptions: false));
+        sized.Should().Be("auto --parallel 1 --cache-ram 2048");
+    }
+
+    [Fact]
+    public void LaunchIdentity_WithCallerOptions_KeepsEveryArgumentButPortAndContext()
+        => LlamaServerGeneratorModel.LaunchIdentity(
+                new LMSupply.Llama.Server.LlamaServerConfig { ModelPath = "/m.gguf", BatchSize = 1024 }, callerChoseLlamaOptions: true)
+            .Should().Contain("--batch-size 1024").And.NotContain("--ctx-size").And.NotStartWith("auto");
+
     // ─── ResolveSpecType ──────────────────────────────────────────────────
     // b8994 renamed --spec-type ngram → ngram-simple.
     [Theory]

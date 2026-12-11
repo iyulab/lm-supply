@@ -45,6 +45,23 @@ public class SharableContextTests
             .Should().BeNull();
 
     [Fact]
+    public void ServerStartedWithOtherOptions_IsNotShared()
+        => LlamaServerPool.SelectSharableContext(
+                [new Resident(Model, LlamaServerBackend.Cuda12, ServerMode.Generation, 16_384, true, "--flash-attn off")],
+                Model, LlamaServerBackend.Cuda12, ServerMode.Generation, 4_096, launchIdentity: null)
+            .Should().BeNull("a load with options the library chose must not get a server the caller configured");
+
+    [Fact]
+    public void ServerStartedWithTheSameOptions_IsShared()
+        => LlamaServerPool.SelectSharableContext(
+                [
+                    new Resident(Model, LlamaServerBackend.Cuda12, ServerMode.Generation, 16_384, true, "--flash-attn on"),
+                    new Resident(Model, LlamaServerBackend.Cuda12, ServerMode.Generation, 8_192, true, null),
+                ],
+                Model, LlamaServerBackend.Cuda12, ServerMode.Generation, 4_096, launchIdentity: "--flash-attn on")
+            .Should().Be(16_384);
+
+    [Fact]
     public void ModelPath_ComparesCaseInsensitively()
         => Select(4_096, new Resident(Model.ToUpperInvariant(), LlamaServerBackend.Cuda12, ServerMode.Generation, 4_096, true))
             .Should().Be(4_096);

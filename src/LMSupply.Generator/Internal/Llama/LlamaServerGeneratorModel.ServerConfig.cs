@@ -135,7 +135,8 @@ internal sealed partial class LlamaServerGeneratorModel
         LlamaServerBackend backend,
         string? serverVersion,
         GeneratorOptions options,
-        GgufMetadata? ggufMetadata)
+        GgufMetadata? ggufMetadata,
+        string? launchIdentity = null)
     {
         // Build additional arguments
         var additionalArgs = BuildAdditionalArgs(llamaOpts, ggufMetadata?.Architecture);
@@ -206,7 +207,8 @@ internal sealed partial class LlamaServerGeneratorModel
             StartupStallTimeout = llamaOpts.StartupStallTimeout ?? LlamaServerConfig.DefaultStartupStallTimeout,
             RequestTimeout = llamaOpts.RequestTimeout ?? LlamaServerConfig.DefaultRequestTimeout,
             ShutdownTimeout = TimeSpan.FromSeconds(10),
-            AdditionalArgs = additionalArgs.Count > 0 ? additionalArgs : null
+            AdditionalArgs = additionalArgs.Count > 0 ? additionalArgs : null,
+            LaunchIdentity = launchIdentity
         };
     }
 
@@ -311,6 +313,17 @@ internal sealed partial class LlamaServerGeneratorModel
 
         return resolved;
     }
+
+    /// <summary>
+    /// The launch identity of a generation server (<see cref="LlamaServerConfig.LaunchIdentity"/>): every argument
+    /// but the port and context when the caller gave <see cref="LlamaOptions"/>; otherwise only the arguments that
+    /// come from <see cref="GeneratorOptions"/> (<c>--parallel</c>, <c>--cache-ram</c>), since the rest were sized to
+    /// the host at that load.
+    /// </summary>
+    internal static string LaunchIdentity(LlamaServerConfig config, bool callerChoseLlamaOptions)
+        => callerChoseLlamaOptions
+            ? LlamaServerProcess.LaunchIdentityOf(config)
+            : "auto " + LlamaServerProcess.LaunchIdentityOf(config, only: ["--parallel", "--cache-ram"]);
 
     internal static string? ResolveKvCacheType(
         KvCacheQuantizationType type,
@@ -689,7 +702,8 @@ internal sealed partial class LlamaServerGeneratorModel
         ShutdownTimeout = source.ShutdownTimeout,
         RequestTimeout = source.RequestTimeout,
         AdditionalArgs = source.AdditionalArgs,
-        RequireApiKey = source.RequireApiKey
+        RequireApiKey = source.RequireApiKey,
+        LaunchIdentity = source.LaunchIdentity
     };
 
     /// <summary>

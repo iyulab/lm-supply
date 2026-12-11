@@ -255,6 +255,14 @@ public sealed class LlamaServerConfig
     public bool RequireApiKey { get; init; } = true;
 
     /// <summary>
+    /// What the caller chose about how the server runs, beyond the model, context, backend and mode the pool already
+    /// matches on: servers are shared only between configurations with the same value. <c>null</c> when the caller
+    /// does not tell configurations apart this way.
+    /// See <see cref="LlamaServerProcess.LaunchIdentityOf"/>.
+    /// </summary>
+    internal string? LaunchIdentity { get; init; }
+
+    /// <summary>
     /// The llama-server build tag the binary at the server path was resolved as (e.g. <c>b10298</c>),
     /// when known. Used to pick the argument spelling the binary understands where llama.cpp has
     /// renamed a flag — currently <c>--load-mode</c> (b10105+) versus the removed

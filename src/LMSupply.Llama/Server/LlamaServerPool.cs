@@ -112,7 +112,7 @@ public sealed class LlamaServerPool : IAsyncDisposable
         IProgress<DownloadProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var key = MakeKey(config.ModelPath, backend, config.ContextSize, config.Mode, config.RequireApiKey);
+        var key = MakeKey(config.ModelPath, backend, config.ContextSize, config.Mode, config.RequireApiKey, config.LaunchIdentity);
 
         // Try to get existing server
         if (_servers.TryGetValue(key, out var pooledServer))
@@ -147,6 +147,13 @@ public sealed class LlamaServerPool : IAsyncDisposable
                     && !string.Equals(s.ModelPath, config.ModelPath, StringComparison.OrdinalIgnoreCase), cancellationToken);
             }
 
+            // An idle server of this model that runs with other options is superseded by the one starting now —
+            // the caller asked for different options, and keeping both would hold the model twice.
+            await ReleaseIdleAsync(s => s.Backend == backend
+                && s.Mode == config.Mode
+                && string.Equals(s.ModelPath, config.ModelPath, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(s.LaunchIdentity, config.LaunchIdentity, StringComparison.Ordinal), cancellationToken);
+
             // Check server limit
             var activeCount = _servers.Values.Count(s => s.IsAlive);
             if (activeCount >= Options.MaxServers)
@@ -176,7 +183,7 @@ public sealed class LlamaServerPool : IAsyncDisposable
             client.AttachServer(serverProcess);
 
             var newPooledServer = new PooledServer(
-                key, serverProcess, client, config.ModelPath, backend, config.ContextSize, config.Mode);
+                key, serverProcess, client, config.ModelPath, backend, config.ContextSize, config.Mode, config.LaunchIdentity);
             newPooledServer.TryLease();
 
             _servers[key] = newPooledServer;
@@ -194,13 +201,15 @@ public sealed class LlamaServerPool : IAsyncDisposable
     /// <paramref name="minContext"/> tokens can share — the smallest such context — or null when there is none.
     /// Leasing a server with that context shares it, whether or not another model is using it.
     /// </summary>
-    internal int? FindSharableContext(string modelPath, LlamaServerBackend backend, ServerMode mode, int minContext)
+    internal int? FindSharableContext(
+        string modelPath, LlamaServerBackend backend, ServerMode mode, int minContext, string? launchIdentity = null)
         => SelectSharableContext(
-            _servers.Values.Select(s => new ResidentServer(s.ModelPath, s.Backend, s.Mode, s.ContextSize, s.IsAlive)),
+            _servers.Values.Select(s => new ResidentServer(s.ModelPath, s.Backend, s.Mode, s.ContextSize, s.IsAlive, s.LaunchIdentity)),
             modelPath,
             backend,
             mode,
-            minContext);
+            minContext,
+            launchIdentity);
 
     /// <summary>The selection behind <see cref="FindSharableContext"/>, over a snapshot of the pool.</summary>
     internal static int? SelectSharableContext(
@@ -208,11 +217,13 @@ public sealed class LlamaServerPool : IAsyncDisposable
         string modelPath,
         LlamaServerBackend backend,
         ServerMode mode,
-        int minContext)
+        int minContext,
+        string? launchIdentity = null)
         => servers
             .Where(s => s.IsAlive
                         && s.Backend == backend
                         && s.Mode == mode
+                        && string.Equals(s.LaunchIdentity, launchIdentity, StringComparison.Ordinal)
                         && s.ContextSize >= minContext
                         && string.Equals(s.ModelPath, modelPath, StringComparison.OrdinalIgnoreCase))
             .Select(s => (int?)s.ContextSize)
@@ -220,7 +231,7 @@ public sealed class LlamaServerPool : IAsyncDisposable
 
     /// <summary>What <see cref="SelectSharableContext"/> needs to know about a pooled server.</summary>
     internal readonly record struct ResidentServer(
-        string ModelPath, LlamaServerBackend Backend, ServerMode Mode, int ContextSize, bool IsAlive);
+        string ModelPath, LlamaServerBackend Backend, ServerMode Mode, int ContextSize, bool IsAlive, string? LaunchIdentity = null);
 
     /// <summary>
     /// Returns a server to the pool.
@@ -330,8 +341,10 @@ public sealed class LlamaServerPool : IAsyncDisposable
     }
 
     // RequireApiKey is part of the identity: a caller that asked for a keyed server must never be handed one without a key.
-    private static string MakeKey(string modelPath, LlamaServerBackend backend, int contextSize, ServerMode mode, bool requireApiKey)
-        => $"{modelPath}|{backend}|{contextSize}|{mode}|{(requireApiKey ? "key" : "open")}";
+    // So is the launch identity: a caller that chose its own options must not be handed a server started with others.
+    private static string MakeKey(
+        string modelPath, LlamaServerBackend backend, int contextSize, ServerMode mode, bool requireApiKey, string? launchIdentity)
+        => $"{modelPath}|{backend}|{contextSize}|{mode}|{(requireApiKey ? "key" : "open")}|{launchIdentity ?? "auto"}";
 
     public async ValueTask DisposeAsync()
     {
@@ -427,6 +440,7 @@ internal sealed class PooledServer : IAsyncDisposable
     public LlamaServerBackend Backend { get; }
     public int ContextSize { get; }
     public ServerMode Mode { get; }
+    public string? LaunchIdentity { get; }
     public DateTimeOffset LastUsed { get; private set; }
 
     public bool IsAlive => !_disposed && Server.IsRunning;
@@ -439,9 +453,11 @@ internal sealed class PooledServer : IAsyncDisposable
         string modelPath,
         LlamaServerBackend backend,
         int contextSize,
-        ServerMode mode)
+        ServerMode mode,
+        string? launchIdentity = null)
     {
         Key = key;
+        LaunchIdentity = launchIdentity;
         Server = server;
         Client = client;
         ModelPath = modelPath;
