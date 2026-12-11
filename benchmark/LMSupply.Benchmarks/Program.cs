@@ -7,8 +7,12 @@ namespace LMSupply.Benchmarks;
 
 public static class Program
 {
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
+        // `generator` runs the Generator measurement (see GeneratorBench), which is not a BenchmarkDotNet suite.
+        if (args.Length > 0 && args[0] == "generator")
+            return GeneratorBench.RunAsync(args[1..]).GetAwaiter().GetResult();
+
         // Create custom config with report exporters
         var config = DefaultConfig.Instance
             .AddExporter(HtmlExporter.Default)
@@ -21,6 +25,8 @@ public static class Program
         //   dotnet run -c Release                    # Run all benchmarks
         //   dotnet run -c Release -- --filter *Embedder*  # Run only embedder benchmarks
         //   dotnet run -c Release -- --list flat     # List all benchmarks
+        //   dotnet run -c Release -- generator --model <path.gguf>   # Generator options (GeneratorBench)
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, config);
+        return 0;
     }
 }

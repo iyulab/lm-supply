@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\src\LMSupply.Transcriber\LMSupply.Transcriber.csproj" />
     <ProjectReference Include="..\..\src\LMSupply.Embedder\LMSupply.Embedder.csproj" />
     <ProjectReference Include="..\..\src\LMSupply.Reranker\LMSupply.Reranker.csproj" />
+    <ProjectReference Include="..\..\src\LMSupply.Generator\LMSupply.Generator.csproj" />
   </ItemGroup>
 
   <!-- Optional: Include GPU provider packages for testing -->

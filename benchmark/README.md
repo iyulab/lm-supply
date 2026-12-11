@@ -33,6 +33,30 @@ Tests text embedding performance:
 - Model: `fast`, `default`
 - Batch sizes: 1, 8, 32
 
+### Generator options (`generator`)
+
+Measures a GGUF model through `LocalGenerator` under `LlamaOptions` variants, so a server option is judged on
+the launch LMSupply builds. It is not a BenchmarkDotNet suite: each variant starts one server and reports
+llama-server's own timings, as medians over a set of prompts that all differ (an option that keeps state across
+requests, such as n-gram speculative decoding, gains nothing from a repeated prompt).
+
+```bash
+dotnet run -c Release -- generator --model path/to/model.gguf \
+    --variant auto --variant baseline \
+    --variant kv-f16=TypeK:F16,TypeV:F16 \
+    --variant fa-off=FlashAttention:false,TypeV:Auto \
+    --variant ngram=SpeculativeDecoding:Ngram \
+    --prompts 12 --max-tokens 256 --out results.csv
+```
+
+- `auto` loads with no `LlamaOptions`: what LMSupply picks for the host.
+- Every other variant starts from `baseline`, `LlamaOptions.GetOptimalForHardware` for this model, and sets
+  the listed `LlamaOptions` properties (`Property:Value`, comma-separated; `null` clears one).
+- Columns: decode and prefill tokens per second, prompt time, load time, and the server process's peak
+  resident memory. The resident memory includes the model file's mapped pages, grows with the pages a run
+  touches (compare variants over the same prompts and token limit), and on GPUs with their own memory does
+  not count what the GPU holds.
+
 ### ProviderBenchmarks
 
 Compares CPU vs GPU/Auto provider performance:
