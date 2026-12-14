@@ -25,7 +25,7 @@ internal sealed class BeamSearchDecoder
     /// <param name="maxLength">Maximum output sequence length.</param>
     /// <param name="eosTokenId">End of sequence token ID.</param>
     /// <param name="padTokenId">Padding token ID.</param>
-    /// <param name="lengthPenalty">Length penalty factor (alpha). Values > 1.0 favor longer sequences.</param>
+    /// <param name="lengthPenalty">Length penalty exponent (alpha): a finished hypothesis scores sum(log p) / length^alpha. 1.0 is the mean per token; larger values favor longer sequences, 0 sums without normalization.</param>
     /// <param name="repetitionPenalty">Repetition penalty factor. Values > 1.0 penalize repeated tokens.</param>
     public BeamSearchDecoder(
         int beamSize = 4,
@@ -56,109 +56,114 @@ internal sealed class BeamSearchDecoder
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Best decoded sequence.</returns>
-    public async Task<long[]> DecodeAsync(
+    public Task<long[]> DecodeAsync(
         DenseTensor<float> encoderOutput,
         long[] encoderAttentionMask,
         long[] startTokenIds,
         RecoverableOnnxSession decoderSession,
         CancellationToken cancellationToken = default)
     {
-        // Initialize beams with start tokens
-        var beams = new List<BeamHypothesis>
-        {
-            new(startTokenIds.ToList(), score: 0.0f, isFinished: false)
-        };
-
-        var finishedBeams = new List<BeamHypothesis>();
-
         // No KV caching: a merged export still needs use_cache_branch=false and a stand-in for every past input.
         // Metadata is identical on every provider, so reading it once is safe across recoveries.
         var noCacheInputs = new NoCacheDecoderInputs(decoderSession.Session.InputMetadata);
 
-        for (int step = 0; step < _maxLength && beams.Count > 0; step++)
+        return DecodeAsync(
+            startTokenIds,
+            (tokenIds, ct) => RunDecoderStepAsync(tokenIds, encoderOutput, encoderAttentionMask, noCacheInputs, decoderSession, ct),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Beam search over a decoder step that returns the next token's log-probabilities for a prefix.
+    /// Scoring follows the usual definition for sequence-to-sequence models: a hypothesis's score is the
+    /// sum of its log-probabilities divided by (generated length)^lengthPenalty, where the generated length
+    /// counts the end-of-sequence token and not the decoder start tokens. With the default penalty of 1.0
+    /// that is the mean log-probability per token, so a hypothesis that ends early does not win only
+    /// because it has fewer terms in its sum.
+    /// </summary>
+    internal async Task<long[]> DecodeAsync(
+        long[] startTokenIds,
+        Func<List<long>, CancellationToken, Task<float[]>> decoderStep,
+        CancellationToken cancellationToken = default)
+    {
+        var promptLength = startTokenIds.Length;
+        var running = new List<BeamHypothesis> { new(startTokenIds.ToList(), score: 0.0f) };
+        var finished = new List<BeamHypothesis>();
+
+        for (var generated = 0; generated < _maxLength && running.Count > 0; generated++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var allCandidates = new List<BeamHypothesis>();
-
-            foreach (var beam in beams)
+            // Candidates over all running beams; the best 2 × beam size of them are kept, as in the
+            // reference implementation, so that up to beam size of them can end and as many continue.
+            var candidates = new List<(BeamHypothesis Parent, long TokenId, float Score)>();
+            foreach (var beam in running)
             {
-                if (beam.IsFinished)
-                {
-                    finishedBeams.Add(beam);
-                    continue;
-                }
+                var logProbs = await decoderStep(beam.TokenIds, cancellationToken);
 
-                // Run decoder for this beam
-                var logits = await RunDecoderStepAsync(
-                    beam.TokenIds,
-                    encoderOutput,
-                    encoderAttentionMask,
-                    noCacheInputs,
-                    decoderSession,
-                    cancellationToken);
+                ApplyRepetitionPenalty(logProbs, beam.TokenIds);
 
-                // Apply repetition penalty
-                ApplyRepetitionPenalty(logits, beam.TokenIds);
+                // The padding token is also the decoder start token of Marian models; it is never output.
+                if (_padTokenId != _eosTokenId && _padTokenId >= 0 && _padTokenId < logProbs.Length)
+                    logProbs[_padTokenId] = float.NegativeInfinity;
 
-                // Get top-k candidates for this beam
-                var topK = GetTopK(logits, _beamSize * 2);
-
-                foreach (var (tokenId, logProb) in topK)
-                {
-                    var newTokenIds = new List<long>(beam.TokenIds) { tokenId };
-                    var newScore = beam.Score + logProb;
-
-                    var isFinished = tokenId == _eosTokenId;
-                    if (isFinished)
-                    {
-                        // Apply length penalty for finished sequences
-                        var normalizedScore = ApplyLengthPenalty(newScore, newTokenIds.Count);
-                        finishedBeams.Add(new BeamHypothesis(newTokenIds, normalizedScore, isFinished: true));
-                    }
-                    else
-                    {
-                        allCandidates.Add(new BeamHypothesis(newTokenIds, newScore, isFinished: false));
-                    }
-                }
+                foreach (var (tokenId, logProb) in GetTopK(logProbs, _beamSize * 2))
+                    candidates.Add((beam, tokenId, beam.Score + logProb));
             }
 
-            // Select top beams for next step
-            beams = allCandidates
-                .OrderByDescending(b => b.Score)
-                .Take(_beamSize)
-                .ToList();
-
-            // Early stopping if we have enough finished beams
-            if (finishedBeams.Count >= _beamSize)
+            var next = new List<BeamHypothesis>(_beamSize);
+            var rank = 0;
+            foreach (var (parent, tokenId, score) in candidates.OrderByDescending(c => c.Score).Take(_beamSize * 2))
             {
-                var minFinishedScore = finishedBeams
-                    .OrderByDescending(b => b.Score)
-                    .Take(_beamSize)
-                    .Min(b => b.Score);
+                if (float.IsNegativeInfinity(score))
+                    break;
 
-                // If best active beam can't beat worst finished beam, stop
-                if (beams.Count == 0 || beams[0].Score < minFinishedScore)
+                var tokenIds = new List<long>(parent.TokenIds) { tokenId };
+                if (tokenId == _eosTokenId)
                 {
+                    // Only an end among the best beam-size candidates completes a hypothesis.
+                    if (rank < _beamSize)
+                        AddFinished(finished, new BeamHypothesis(tokenIds, Normalize(score, tokenIds.Count - promptLength)));
+                }
+                else if (next.Count < _beamSize)
+                {
+                    next.Add(new BeamHypothesis(tokenIds, score));
+                }
+
+                rank++;
+            }
+
+            running = next;
+
+            // Stop when the pool of finished hypotheses is full and the best running one, scored at its
+            // current length, cannot beat the worst finished one.
+            if (finished.Count >= _beamSize && running.Count > 0)
+            {
+                var bestRunning = Normalize(running[0].Score, running[0].TokenIds.Count - promptLength);
+                if (bestRunning <= finished.Min(b => b.Score))
+                {
+                    running.Clear();
                     break;
                 }
             }
         }
 
-        // Add any remaining unfinished beams to finished (with EOS appended)
-        foreach (var beam in beams)
+        // Hypotheses still running at the length limit compete as if they had ended there.
+        foreach (var beam in running)
         {
-            var finalTokens = new List<long>(beam.TokenIds) { _eosTokenId };
-            var normalizedScore = ApplyLengthPenalty(beam.Score, finalTokens.Count);
-            finishedBeams.Add(new BeamHypothesis(finalTokens, normalizedScore, isFinished: true));
+            var tokenIds = new List<long>(beam.TokenIds) { _eosTokenId };
+            AddFinished(finished, new BeamHypothesis(tokenIds, Normalize(beam.Score, tokenIds.Count - promptLength)));
         }
 
-        // Return best hypothesis
-        var bestBeam = finishedBeams
-            .OrderByDescending(b => b.Score)
-            .FirstOrDefault();
+        var best = finished.OrderByDescending(b => b.Score).FirstOrDefault();
+        return best?.TokenIds.ToArray() ?? startTokenIds;
+    }
 
-        return bestBeam?.TokenIds.ToArray() ?? startTokenIds;
+    private void AddFinished(List<BeamHypothesis> finished, BeamHypothesis hypothesis)
+    {
+        finished.Add(hypothesis);
+        if (finished.Count > _beamSize)
+            finished.Remove(finished.MinBy(b => b.Score)!);
     }
 
     /// <summary>
@@ -238,14 +243,8 @@ internal sealed class BeamSearchDecoder
         }
     }
 
-    private float ApplyLengthPenalty(float score, int length)
-    {
-        if (_lengthPenalty == 1.0f)
-            return score;
-
-        // Normalize by length^alpha
-        return score / MathF.Pow(length, _lengthPenalty);
-    }
+    private float Normalize(float score, int generatedLength)
+        => score / MathF.Pow(Math.Max(generatedLength, 1), _lengthPenalty);
 
     private static List<(long TokenId, float LogProb)> GetTopK(float[] logProbs, int k)
     {
@@ -263,13 +262,10 @@ internal sealed class BeamSearchDecoder
     {
         public List<long> TokenIds { get; }
         public float Score { get; }
-        public bool IsFinished { get; }
-
-        public BeamHypothesis(List<long> tokenIds, float score, bool isFinished)
+        public BeamHypothesis(List<long> tokenIds, float score)
         {
             TokenIds = tokenIds;
             Score = score;
-            IsFinished = isFinished;
         }
     }
 }

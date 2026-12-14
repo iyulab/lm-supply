@@ -161,6 +161,27 @@ public class TranslatorFunctionalTests
             "same input should produce same translation");
     }
 
+    // Known answers: the default beam search (width 4, length penalty 1.0) must give the reference
+    // implementation's output for the same model and settings, word for word. Before the length
+    // normalization was applied, both sentences were cut short ("He added:", "Dr. Kim Min-soo, a
+    // professor at the University").
+    [Theory]
+    [Trait("Axis", "Quality")]
+    [InlineData(
+        "그는 \"우리는 지금 4개월 동안 치료받은 생쥐를 가지고 있다\"고 덧붙였다.",
+        "He added, \"We have a mouse that has been treated for four months now.\"")]
+    [InlineData(
+        "서울대학교 의과대학 교수이자 대한의학회 임상연구위원회 위원장인 김민수 박사는 이 연구가 아직 초기 단계라고 경고했다.",
+        "Dr. Kim Min-soo, a professor at the University of Seoul Medical School and chairman of the Medical Research Council for Medical Research, warned that the study is still in its early stages.")]
+    public async Task Q_KoreanToEnglish_BeamSearchMatchesReferenceOutput(string source, string expected)
+    {
+        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+
+        var result = await model.TranslateAsync(source, TestContext.Current.CancellationToken);
+
+        result.TranslatedText.Should().Be(expected);
+    }
+
     // ── E axis: Edge Cases ──────────────────────────────────────────
 
     [Fact]

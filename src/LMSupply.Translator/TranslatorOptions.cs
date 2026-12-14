@@ -46,8 +46,9 @@ public sealed class TranslatorOptions : LMSupplyOptionsBase
     public bool UseGreedyDecoding { get; set; }
 
     /// <summary>
-    /// Gets or sets the length penalty for beam search (alpha parameter).
-    /// Values greater than 1.0 favor longer sequences.
+    /// Gets or sets the length penalty for beam search (alpha parameter): a finished hypothesis
+    /// scores the sum of its log-probabilities divided by its length raised to this value.
+    /// 1.0 scores the mean per token; larger values favor longer sequences, 0 sums without normalization.
     /// <para>Default: 1.0</para>
     /// </summary>
     public float LengthPenalty { get; set; } = 1.0f;
