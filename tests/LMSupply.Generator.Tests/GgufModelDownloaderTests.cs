@@ -149,6 +149,7 @@ public class GgufModelDownloaderTests
     [InlineData("mmproj-gemma-4-E4B-it-bf16.gguf", true)]
     [InlineData("mmproj-gemma-4-E4B-it-Q8_0.gguf", true)]
     [InlineData("MMPROJ-model.gguf", true)]
+    [InlineData("Model-2B.mmproj-Q8_0.gguf", true)]
     [InlineData("MmProj-mixed-case.gguf", true)]
     [InlineData("gemma-4-E4B-it-Q4_K_M.gguf", false)]
     [InlineData("gemma-4-E4B-it-Q8_0.gguf", false)]

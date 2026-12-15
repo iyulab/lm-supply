@@ -15,6 +15,7 @@ public class SingleFileGgufSidecarTests
     [InlineData("mmproj-model-BF16.gguf", true)]
     [InlineData("MMPROJ-model-Q8_0.gguf", true)]
     [InlineData("sub/mmproj-f16.gguf", true)]
+    [InlineData("Model-2B.mmproj-Q8_0.gguf", true)]
     [InlineData("model-Q8_0.gguf", false)]
     [InlineData("model-mmproj-like-name.gguf", false)]
     public void AProjectorFile_IsRecognizedByItsName(string path, bool expected) =>

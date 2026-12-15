@@ -31,6 +31,9 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 - **Translator: beam search no longer cuts translations short.** With the default length penalty of 1.0 a finished hypothesis was scored by the plain sum of its log-probabilities, so an early end-of-sequence usually won and long sentences came back as a fragment ("He added:" for a full quoted sentence). A hypothesis is now scored by its sum divided by its generated length raised to `LengthPenalty`, an end completes a hypothesis only among the best beam-size candidates of a step, the finished pool holds beam-size hypotheses, and the padding token is never output — the usual definition for sequence-to-sequence models; the default ko-en model now gives the reference implementation's output for the same settings. `LengthPenalty = 0` keeps the plain sum.
 
+- **A projector file that carries the model's name first (`Model-2B.mmproj-Q8_0.gguf`) is no longer taken for a model.** Only
+  names starting with `mmproj` were recognized, so asking such a repository for `Q8_0` could load the projector.
+
 ## [0.145.0] - 2026-12-19
 
 ### Added

@@ -897,7 +897,7 @@ public sealed class GgufModelDownloader : IDisposable
     }
 
     internal static bool IsMmprojFile(string filename) =>
-        filename.StartsWith("mmproj", StringComparison.OrdinalIgnoreCase);
+        SingleFileGgufDownloader.IsProjectorSidecar(filename);
 
     /// <summary>
     /// Multi-token-prediction (MTP) speculative-decoding draft/assistant companion file
