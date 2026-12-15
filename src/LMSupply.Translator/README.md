@@ -6,8 +6,9 @@ Local neural machine translation for .NET with automatic model downloading.
 
 - **Zero-config**: Models download automatically from HuggingFace
 - **GPU Acceleration**: CUDA (NVIDIA), CoreML (macOS)
-- **Apache-2.0 Licensed**: OPUS-MT models for commercial use
-- **Asian Languages**: Korean, Japanese, Chinese to/from English
+- **Apache-2.0 Licensed**: OPUS-MT and Index-Translate models for commercial use
+- **Small single-pair models**: Korean, Japanese and Chinese to English on ONNX Runtime
+- **A multilingual model**: English to Korean and other pairs among 32 languages, on llama-server
 
 ## Quick Start
 
@@ -34,6 +35,8 @@ Console.WriteLine($"{result.SourceLanguage} → {result.TargetLanguage}");
 | `ko-en` | Ko → En | OPUS-MT | 35.5 | Korean to English |
 | `ja-en` | Ja → En | OPUS-MT | 32.0 | Japanese to English |
 | `zh-en` | Zh → En | OPUS-MT | 30.5 | Chinese to English |
+| `en-ko` | En → Ko | Index-Translate 2B | — | English to Korean |
+| `index-translate-2b` | Many → many | Index-Translate 2B | — | Set `TranslatorOptions.TargetLanguage` |
 
 ## GPU Acceleration
 

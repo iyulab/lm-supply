@@ -143,4 +143,25 @@ public sealed class TranslatorArtifactsTests : IDisposable
         LocalTranslator.DeleteModel(local, Options()).Should().BeFalse();
         Directory.Exists(local).Should().BeTrue();
     }
+
+    // The projector carries the model's name first and is the only other file at Q8_0: it is not the model.
+    [Theory]
+    [InlineData("en-ko", 1_300)]
+    [InlineData("en-ko:Q8_0", 2_000)]
+    public async Task A_gguf_model_is_one_file_at_the_asked_quantization_and_never_the_projector(string model, long expected)
+    {
+        var listing = Path.Combine(_cache, "models--IndexTeam--Index-Translate-2B-GGUF", ".lmsupply", "listings", "main.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(listing)!);
+        (string Path, long Size)[] files =
+        [
+            ("Index-Translate-2B.mmproj-Q8_0.gguf", 360),
+            ("Index-Translate-2B.Q4_K_M.gguf", 1_300),
+            ("Index-Translate-2B.Q8_0.gguf", 2_000),
+        ];
+        await File.WriteAllTextAsync(listing, JsonSerializer.Serialize(files.Select(f => new { path = f.Path, type = "file", size = f.Size })), Ct);
+        var options = new TranslatorOptions { CacheDirectory = _cache, Provider = ExecutionProvider.Cpu };
+
+        (await LocalTranslator.GetDownloadSizeBytesAsync(model, options, Ct)).Should().Be(expected);
+        (await LocalTranslator.IsModelDownloadedAsync(model, options, Ct)).Should().BeFalse();
+    }
 }

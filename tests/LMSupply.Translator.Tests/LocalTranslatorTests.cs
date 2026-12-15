@@ -42,7 +42,7 @@ public class LocalTranslatorTests
         var zhEnModels = models.Where(m => m.SourceLanguage == "zh" && m.TargetLanguage == "en");
 
         koEnModels.Should().NotBeEmpty();
-        enKoModels.Should().BeEmpty("no English-to-Korean ONNX export is published");
+        enKoModels.Should().OnlyContain(m => m.Format == TranslatorModelFormat.Gguf, "no English-to-Korean ONNX export is published");
         jaEnModels.Should().NotBeEmpty();
         zhEnModels.Should().NotBeEmpty();
     }
@@ -62,6 +62,7 @@ public class LocalTranslatorTests
     [InlineData("ko-en", "ko", "en")]
     [InlineData("ja-en", "ja", "en")]
     [InlineData("zh-en", "zh", "en")]
+    [InlineData("en-ko", "en", "ko")]
     public void ResolveAlias_ShouldMatchExpectedLanguagePairs(
         string alias, string expectedSource, string expectedTarget)
     {
@@ -94,7 +95,7 @@ public class LocalTranslatorTests
         foreach (var model in models)
         {
             model.MaxLength.Should().BeGreaterThan(0);
-            model.MaxLength.Should().BeLessThanOrEqualTo(1024);
+            model.MaxLength.Should().BeLessThanOrEqualTo(model.Format == TranslatorModelFormat.Gguf ? 8192 : 1024);
         }
     }
 

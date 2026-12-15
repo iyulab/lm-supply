@@ -28,7 +28,7 @@ public static class LocalTranslator
     /// <param name="modelIdOrPath">
     /// Either a model alias (e.g., "default", "ko-en", "ja-en"),
     /// a HuggingFace model ID (e.g., "Helsinki-NLP/opus-mt-ko-en"),
-    /// or a local path to ONNX model files.
+    /// or a local path to ONNX model files or to a <c>.gguf</c> file of a translation model family this library knows.
     /// </param>
     /// <param name="options">Optional configuration options.</param>
     /// <param name="progress">Optional progress reporting for downloads.</param>
@@ -41,16 +41,13 @@ public static class LocalTranslator
         CancellationToken cancellationToken = default)
     {
         progress = LoadProgress.Begin(progress);
-        options = options?.Clone() ?? new TranslatorOptions();
-        // An unsupported provider is refused here, before any model resolution or download (0.67.1).
-        ExecutionProviderSupport.ThrowIfUnsupported(options.Provider);
+        // An unsupported provider or language pair is refused here, before any download.
+        var (info, resolved) = Prepare(modelIdOrPath, options);
 
-        // Parse variant qualifier (e.g., "default:fp16" → modelId="default", hint="fp16")
-        var (baseId, qualifier) = LMSupplyOptionsBase.SplitQualifier(modelIdOrPath);
-        options.ModelId = baseId;
-        options.QuantizationHint ??= qualifier;
+        if (info.Format == TranslatorModelFormat.Gguf)
+            return await LlamaServerTranslatorModel.LoadAsync(info, resolved, progress, cancellationToken);
 
-        var translator = new OnnxTranslatorModel(options, progress);
+        var translator = new OnnxTranslatorModel(info, resolved, progress);
 
         // Eagerly initialize and warm up the model
         await translator.WarmupAsync(cancellationToken);
@@ -76,13 +73,13 @@ public static class LocalTranslator
 
     /// <summary>
     /// Bytes <see cref="LoadAsync(string, TranslatorOptions?, IProgress{DownloadProgress}?, CancellationToken)"/> would
-    /// download for the same id and options into an empty cache: the encoder, decoder and tokenizer files that load picks
+    /// download for the same id and options into an empty cache: the GGUF file, or the encoder, decoder and tokenizer files, that load picks
     /// (for a model published in quantized variants, the variant <see cref="LMSupplyOptionsBase.QuantizationHint"/> or the
     /// hardware tier selects, as the load decides), at the lengths the repository lists. 0 for a model on local disk.
     /// </summary>
     /// <remarks>
-    /// Reads the repository listing (cached for the download that follows); downloads and loads nothing. The native ONNX
-    /// Runtime a first load also provisions is not counted — <see cref="TranslatorArtifacts"/> counts it. With
+    /// Reads the repository listing (cached for the download that follows); downloads and loads nothing. The native
+    /// runtime (ONNX Runtime or llama-server) a first load also provisions is not counted — <see cref="TranslatorArtifacts"/> counts it. With
     /// <see cref="TranslatorOptions.DisableAutoDownload"/> the listing comes from the cache only, as the load's does.
     /// </remarks>
     /// <param name="modelIdOrPath">Anything <see cref="LoadAsync(string, TranslatorOptions?, IProgress{DownloadProgress}?, CancellationToken)"/> accepts; a <c>:variant</c> qualifier is honoured.</param>
@@ -94,7 +91,7 @@ public static class LocalTranslator
         string modelIdOrPath, TranslatorOptions? options = null, CancellationToken cancellationToken = default)
     {
         var (info, resolved) = Prepare(modelIdOrPath, options);
-        return (await OnnxTranslatorModel.PlanAsync(info, resolved, cancellationToken))?.TotalBytes ?? 0;
+        return (await PlanAsync(info, resolved, cancellationToken))?.TotalBytes ?? 0;
     }
 
     /// <summary>
@@ -106,7 +103,7 @@ public static class LocalTranslator
         string modelIdOrPath, TranslatorOptions? options = null, CancellationToken cancellationToken = default)
     {
         var (info, resolved) = Prepare(modelIdOrPath, options);
-        return await OnnxTranslatorModel.PlanAsync(info, resolved, cancellationToken) is { } plan
+        return await PlanAsync(info, resolved, cancellationToken) is { } plan
             ? plan.GetRemainingBytes(OnnxTranslatorModel.CacheDirectory(resolved))
             : 0;
     }
@@ -124,7 +121,7 @@ public static class LocalTranslator
         resolved.DisableAutoDownload = true;
         try
         {
-            return await OnnxTranslatorModel.PlanAsync(info, resolved, cancellationToken) is not { } plan
+            return await PlanAsync(info, resolved, cancellationToken) is not { } plan
                    || plan.GetRemainingBytes(OnnxTranslatorModel.CacheDirectory(resolved)) == 0;
         }
         catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
@@ -144,7 +141,10 @@ public static class LocalTranslator
         CancellationToken cancellationToken = default)
     {
         var (info, resolved) = Prepare(modelIdOrPath, options);
-        await OnnxTranslatorModel.DownloadAsync(info, resolved, progress, cancellationToken);
+        if (info.Format == TranslatorModelFormat.Gguf)
+            await LlamaServerTranslatorModel.DownloadAsync(info, resolved, progress, cancellationToken);
+        else
+            await OnnxTranslatorModel.DownloadAsync(info, resolved, progress, cancellationToken);
     }
 
     /// <summary>
@@ -156,7 +156,7 @@ public static class LocalTranslator
     public static bool DeleteModel(string modelIdOrPath, TranslatorOptions? options = null)
     {
         var (info, resolved) = Prepare(modelIdOrPath, options);
-        if (OnnxTranslatorModel.LocalDirectory(info) is not null || File.Exists(info.Id) || !info.Id.Contains('/'))
+        if ((info.Format == TranslatorModelFormat.Onnx && OnnxTranslatorModel.LocalDirectory(info) is not null) || File.Exists(info.Id) || !info.Id.Contains('/'))
             return false;
 
         return CacheManager.DeleteModel(OnnxTranslatorModel.CacheDirectory(resolved), info.Id);
@@ -171,8 +171,40 @@ public static class LocalTranslator
         var (baseId, qualifier) = LMSupplyOptionsBase.SplitQualifier(modelIdOrPath);
         options.ModelId = baseId;
         options.QuantizationHint ??= qualifier;
-        return (TranslatorModelRegistry.Default.Resolve(baseId), options);
+        return (WithDirection(TranslatorModelRegistry.Default.Resolve(baseId), options), options);
     }
+
+    /// <summary>What the model at <paramref name="modelIdOrPath"/> runs on, so which runtime its load needs.</summary>
+    internal static TranslatorModelFormat FormatOf(string modelIdOrPath) =>
+        TranslatorModelRegistry.Default.Resolve(LMSupplyOptionsBase.SplitQualifier(modelIdOrPath).BaseId).Format;
+
+    /// <summary>
+    /// The entry with the languages the options name: they decide a side the model leaves open (<c>auto</c>), and must agree
+    /// with one it fixes — a model of one pair cannot be turned to another by an option.
+    /// </summary>
+    internal static TranslatorModelInfo WithDirection(TranslatorModelInfo info, TranslatorOptions options)
+    {
+        return info.With(
+            sourceLanguage: Side(info.SourceLanguage, options.SourceLanguage, nameof(TranslatorOptions.SourceLanguage)),
+            targetLanguage: Side(info.TargetLanguage, options.TargetLanguage, nameof(TranslatorOptions.TargetLanguage)));
+
+        string Side(string ofModel, string? asked, string option)
+        {
+            if (string.IsNullOrWhiteSpace(asked) || string.Equals(asked, ofModel, StringComparison.OrdinalIgnoreCase))
+                return ofModel;
+            if (ofModel == "auto")
+                return asked.Trim();
+            throw new ArgumentException(
+                $"{option} is '{asked}', but '{info.AliasName}' translates {info.SourceLanguage} to {info.TargetLanguage}. " +
+                $"Load a multilingual model ('{TranslatorModels.IndexTranslate2B.AliasName}') to choose the languages.", nameof(options));
+        }
+    }
+
+    private static async Task<DownloadPlan?> PlanAsync(
+        TranslatorModelInfo info, TranslatorOptions options, CancellationToken cancellationToken) =>
+        info.Format == TranslatorModelFormat.Gguf
+            ? await LlamaServerTranslatorModel.PlanAsync(info, options, cancellationToken)
+            : await OnnxTranslatorModel.PlanAsync(info, options, cancellationToken);
 
     /// <summary>
     /// Gets a list of pre-configured model aliases available for use.

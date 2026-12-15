@@ -173,10 +173,11 @@ public class TranslatorModelInfoTests
         TranslatorModels.All.Should().Contain(m => m.AliasName == "ko-en");
     }
 
-    // "en-ko" pointed at a repository that does not exist; no load of it could ever succeed.
+    // "en-ko" pointed at a repository that does not exist; no load of no load of it could ever succeed..
     [Fact]
-    public void DefaultModels_All_HasNoEnKoAlias()
+    public void DefaultModels_EnKo_IsTheMultilingualModel_NotAnOnnxExportThatDoesNotExist()
     {
-        TranslatorModels.All.Should().NotContain(m => m.AliasName == "en-ko");
+        TranslatorModels.All.Should().ContainSingle(m => m.AliasName == "en-ko")
+            .Which.Id.Should().Be(TranslatorModels.IndexTranslate2B.Id);
     }
 }

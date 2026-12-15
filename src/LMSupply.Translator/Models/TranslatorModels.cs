@@ -3,7 +3,7 @@ namespace LMSupply.Translator.Models;
 /// <summary>
 /// Default translation model configurations.
 /// All models use Apache-2.0 or CC-BY-4.0 compatible licenses for commercial use.
-/// Models use onnx-community repos with auto-discovery enabled for ONNX files.
+/// The OPUS-MT models use onnx-community repos with auto-discovery enabled for ONNX files.
 /// </summary>
 public static class TranslatorModels
 {
@@ -99,6 +99,35 @@ public static class TranslatorModels
     };
 
     /// <summary>
+    /// Index-Translate 2B, a multilingual translation model in one GGUF file. Loaded by this name it needs
+    /// <see cref="TranslatorOptions.TargetLanguage"/>.
+    /// Apache 2.0 license.
+    /// </summary>
+    public static TranslatorModelInfo IndexTranslate2B { get; } = new()
+    {
+        Id = "IndexTeam/Index-Translate-2B-GGUF",
+        AliasName = "index-translate-2b",
+        DisplayName = "Index-Translate 2B",
+        Architecture = IndexTranslate.Architecture,
+        SourceLanguage = "auto",
+        TargetLanguage = "auto",
+        Format = TranslatorModelFormat.Gguf,
+        ParametersM = 2_000f,
+        SizeBytes = 1_312_164_352,
+        MaxLength = IndexTranslate.ContextSize,
+        TokenizerFile = "",
+        Description = "Multilingual translation using Index-Translate 2B.",
+        License = "Apache-2.0"
+    };
+
+    /// <summary>
+    /// English to Korean: Index-Translate 2B with its language pair set. No ONNX export of an OPUS-MT model is published
+    /// for this pair.
+    /// </summary>
+    public static TranslatorModelInfo IndexTranslateEnKo { get; } =
+        IndexTranslate2B.With(aliasName: "en-ko", sourceLanguage: "en", targetLanguage: "ko");
+
+    /// <summary>
     /// Gets all default models.
     /// </summary>
     public static IReadOnlyList<TranslatorModelInfo> All { get; } =
@@ -106,6 +135,8 @@ public static class TranslatorModels
         OpusMtKoEn,
         OpusMtKoEnAlias,
         OpusMtJaEn,
-        OpusMtZhEn
+        OpusMtZhEn,
+        IndexTranslate2B,
+        IndexTranslateEnKo
     ];
 }

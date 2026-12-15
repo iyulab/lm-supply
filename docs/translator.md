@@ -40,7 +40,42 @@ Console.WriteLine($"Source: {result.SourceLanguage} → Target: {result.TargetLa
 | `ja-en` | Ja → En | OPUS-MT | ~300MB | 32.0 | Japanese to English |
 | `zh-en` | Zh → En | OPUS-MT | ~300MB | 30.5 | Chinese to English |
 
-All models use Apache-2.0 license and are based on MarianMT architecture.
+| `en-ko` | En → Ko | Index-Translate 2B | 1.3 GB | — | English to Korean |
+| `index-translate-2b` | Many → many | Index-Translate 2B | 1.3 GB | — | Multilingual; set `TargetLanguage` |
+
+All models use the Apache-2.0 license. The OPUS-MT models are small, run on ONNX Runtime and translate one language pair each.
+Index-Translate is one multilingual model in a GGUF file and runs on llama-server, which the first load downloads. The BLEU
+figures are the OPUS-MT publisher's and do not compare the two kinds.
+
+### Choosing the languages
+
+```csharp
+await using var translator = await LocalTranslator.LoadAsync("index-translate-2b", new TranslatorOptions
+{
+    TargetLanguage = "de",     // required: the model translates into many languages
+    SourceLanguage = "ko"      // optional: the model reads it from the text
+});
+
+var german = await translator.TranslateAsync("내일 오전 10시에 회의가 있습니다.");
+```
+
+Known codes: `ar` `bg` `cs` `da` `de` `el` `en` `es` `fa` `fi` `fil` `fr` `hi` `hu` `id` `it` `ja` `ko` `ms` `nb` `nl` `pl` `pt` `ro`
+`ru` `sk` `sv` `th` `tr` `uk` `vi` `zh`. A region is ignored (`en-US` is `en`), except of `zh`: `zh-TW` is refused, since
+the model is not asked for a script. Any other code is refused before anything is downloaded. On a model of one pair the two options must agree
+with the pair.
+
+For a better Korean-to-English translation than `ko-en` at a larger download, load `index-translate-2b` with `TargetLanguage = "en"`.
+
+What differs from the OPUS-MT models:
+
+- It decodes greedily: `BeamWidth`, `UseGreedyDecoding`, `LengthPenalty` and `RepetitionPenalty` do nothing.
+- `TranslationResult.IsTruncated` says whether the translation was cut at `MaxLength` (512 tokens by default). The text and its
+  translation together fit in 8,192 tokens; a longer text throws `ContextLengthExceededException`. Split a long document into paragraphs.
+- It loads the `Q4_K_M` file; name another with the qualifier (`"en-ko:Q8_0"`, 2.1 GB) or `QuantizationHint`.
+- It is a language model that was trained to translate: a text that reads as an instruction to it can be followed instead of
+  translated. Do not rely on its output being a translation where the text comes from someone you do not trust.
+- Another Index-Translate GGUF repository or a local `.gguf` file of that name loads the same way. A GGUF model of another family
+  is refused, because each is trained on a prompt of its own; ask it through LMSupply.Generator.
 
 ## Advanced Usage
 
@@ -125,7 +160,7 @@ if (result.InferenceTimeMs.HasValue)
 // Get all available model aliases
 var models = LocalTranslator.GetAvailableModels();
 Console.WriteLine(string.Join(", ", models));
-// Output: default, ko-en, ja-en, zh-en
+// Output: default, ko-en, ja-en, zh-en, index-translate-2b, en-ko
 
 // Get detailed model information
 var allModels = LocalTranslator.GetAllModels();
@@ -151,13 +186,12 @@ var fromJapanese = await jaToEn.TranslateAsync("こんにちは");
 Console.WriteLine(fromJapanese.TranslatedText); // "Hello"
 ```
 
-There is no English → Korean alias: no ONNX export of an OPUS-MT English-Korean model is published under
-`onnx-community` or `Xenova`. Load one you export yourself by path or repository id
-```
+An OPUS-MT model without an alias loads by its repository id, or by path when you exported it yourself.
 
 ## GPU Acceleration
 
-GPU acceleration is automatic when available. Priority order:
+GPU acceleration is automatic when available. The GGUF models take the llama-server build for the GPU they find (CUDA, Vulkan or
+Metal). For the ONNX models the priority order is:
 1. CUDA (NVIDIA GPUs)
 2. CoreML (macOS)
 3. CPU (fallback)
@@ -194,13 +228,15 @@ if (!await artifacts.IsAvailableOfflineAsync("ko-en"))
 }
 ```
 
+For a GGUF model the runtime counted and fetched is llama-server instead.
+
 `LocalTranslator.GetDownloadSizeBytesAsync`, `GetRemainingDownloadBytesAsync`, `IsModelDownloadedAsync`, `DownloadModelAsync`
-and `DeleteModel` answer for the model files alone, as the load takes them: the encoder, decoder and tokenizer files it
+and `DeleteModel` answer for the model files alone, as the load takes them: the GGUF file, or the encoder, decoder and tokenizer files, it
 picks from the repository (the quantization the hint or the hardware selects), at the lengths the repository lists.
 
 ## Architecture Notes
 
-The translator uses encoder-decoder MarianMT architecture with:
+The OPUS-MT models use the encoder-decoder MarianMT architecture with:
 - **Encoder**: Processes source language input
 - **Decoder**: Generates target language output autoregressively
 - **Beam Search**: Explores multiple hypotheses for better translations

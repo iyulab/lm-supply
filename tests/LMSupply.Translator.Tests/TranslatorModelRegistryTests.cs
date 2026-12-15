@@ -197,9 +197,9 @@ public class TranslatorModelRegistryTests
     }
 
     [Fact]
-    public void AllDefaultModels_ShouldHaveMarianMTArchitecture()
+    public void AllDefaultOnnxModels_ShouldHaveMarianMTArchitecture()
     {
-        var models = _registry.GetAvailableModels();
+        var models = _registry.GetAvailableModels().Where(m => m.Format == TranslatorModelFormat.Onnx);
 
         foreach (var model in models)
         {

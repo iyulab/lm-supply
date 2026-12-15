@@ -35,30 +35,7 @@ public sealed class TranslatorModelRegistry : ModelRegistryBase<TranslatorModelI
     {
         Trace.TraceInformation("[TranslatorModelRegistry] Auto-selecting default translation model");
 
-        var model = TranslatorModels.OpusMtKoEn;
-
-        return new TranslatorModelInfo
-        {
-            Id = model.Id,
-            AliasName = "auto",
-            DisplayName = model.DisplayName,
-            Architecture = model.Architecture,
-            SourceLanguage = model.SourceLanguage,
-            TargetLanguage = model.TargetLanguage,
-            ParametersM = model.ParametersM,
-            SizeBytes = model.SizeBytes,
-            BleuScore = model.BleuScore,
-            MaxLength = model.MaxLength,
-            VocabSize = model.VocabSize,
-            Subfolder = model.Subfolder,
-            UseAutoDiscovery = model.UseAutoDiscovery,
-            PreferredDecoderVariant = model.PreferredDecoderVariant,
-            EncoderFile = model.EncoderFile,
-            DecoderFile = model.DecoderFile,
-            TokenizerFile = model.TokenizerFile,
-            Description = model.Description,
-            License = model.License
-        };
+        return TranslatorModels.OpusMtKoEn.With(aliasName: "auto");
     }
 
     /// <summary>
@@ -67,6 +44,11 @@ public sealed class TranslatorModelRegistry : ModelRegistryBase<TranslatorModelI
     protected override TranslatorModelInfo CreateFallbackModelInfo(string modelId)
     {
         Trace.TraceInformation($"[TranslatorModelRegistry] Creating fallback model info for: {modelId}");
+
+        if (modelId.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+        {
+            return CreateGgufModelInfo(Path.GetFullPath(modelId), "local", Path.GetFileNameWithoutExtension(modelId));
+        }
 
         // Check if it's a local path with an ONNX file
         if (modelId.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase) ||
@@ -107,10 +89,31 @@ public sealed class TranslatorModelRegistry : ModelRegistryBase<TranslatorModelI
         };
     }
 
+    // A GGUF translation model is asked in the words its family was trained on; LlamaServerTranslatorModel refuses a family it has none for.
+    private static TranslatorModelInfo CreateGgufModelInfo(string id, string alias, string name) => new()
+    {
+        Id = id,
+        AliasName = alias,
+        DisplayName = name,
+        Architecture = name.Contains("index-translate", StringComparison.OrdinalIgnoreCase) ? IndexTranslate.Architecture : "Unknown",
+        SourceLanguage = "auto",
+        TargetLanguage = "auto",
+        Format = TranslatorModelFormat.Gguf,
+        SizeBytes = CacheManager.TryGetContentLength(id, out var size) ? size : 0,
+        MaxLength = IndexTranslate.ContextSize,
+        TokenizerFile = "",
+        Description = $"GGUF model: {name}"
+    };
+
     private static TranslatorModelInfo CreateHuggingFaceModelInfo(string modelId)
     {
         var parts = modelId.Split('/');
         var name = parts.Length > 1 ? parts[1] : modelId;
+
+        if (name.Contains("gguf", StringComparison.OrdinalIgnoreCase))
+        {
+            return CreateGgufModelInfo(modelId, modelId, name);
+        }
 
         // Try to detect language pair from model name
         var (sourceLang, targetLang) = DetectLanguagePair(name);

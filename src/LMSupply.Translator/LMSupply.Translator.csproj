@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>LMSupply.Translator</PackageId>
-    <Description>A lightweight, zero-configuration neural machine translator for .NET. Supports OPUS-MT models for high-quality bilingual translation. Start small. Download what you need. Run locally.</Description>
+    <Description>A lightweight, zero-configuration neural machine translator for .NET. OPUS-MT models for single language pairs and a multilingual GGUF model for the others, English to Korean included. Start small. Download what you need. Run locally.</Description>
     <PackageTags>AI;ML;ONNX;NMT;Translation;NLP;Machine-Translation;OPUS-MT;Korean;English</PackageTags>
     <PackageProjectUrl>https://github.com/iyulab/lm-supply</PackageProjectUrl>
     <RepositoryUrl>https://github.com/iyulab/lm-supply.git</RepositoryUrl>
@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LMSupply.Core\LMSupply.Core.csproj" />
+    <ProjectReference Include="..\LMSupply.Llama\LMSupply.Llama.csproj" />
     <ProjectReference Include="..\LMSupply.Text.Core\LMSupply.Text.Core.csproj" />
   </ItemGroup>
 

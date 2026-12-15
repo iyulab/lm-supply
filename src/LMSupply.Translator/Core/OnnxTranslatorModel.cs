@@ -63,11 +63,11 @@ internal sealed class OnnxTranslatorModel : ITranslatorModel
     // Reported by the download the first initialization makes (Local*.LoadAsync warms up at once).
     private readonly IProgress<DownloadProgress>? _downloadProgress;
 
-    public OnnxTranslatorModel(TranslatorOptions options, IProgress<DownloadProgress>? downloadProgress = null)
+    public OnnxTranslatorModel(TranslatorModelInfo modelInfo, TranslatorOptions options, IProgress<DownloadProgress>? downloadProgress = null)
     {
         _options = options.Clone();
         _downloadProgress = downloadProgress;
-        _modelInfo = TranslatorModelRegistry.Default.Resolve(options.ModelId);
+        _modelInfo = modelInfo;
     }
 
     public async Task WarmupAsync(CancellationToken cancellationToken = default)

@@ -31,6 +31,12 @@ public sealed class TranslationResult
     public float? Confidence { get; init; }
 
     /// <summary>
+    /// Gets whether the translation was cut at <see cref="TranslatorOptions.MaxLength"/>, or null when the model does not say
+    /// (ONNX models).
+    /// </summary>
+    public bool? IsTruncated { get; init; }
+
+    /// <summary>
     /// Gets the inference time in milliseconds.
     /// </summary>
     public double? InferenceTimeMs { get; init; }

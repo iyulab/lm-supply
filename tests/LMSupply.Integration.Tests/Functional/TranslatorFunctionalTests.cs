@@ -1,6 +1,7 @@
 using LMSupply.Exceptions;
 using LMSupply.Integration.Tests.Helpers;
 using LMSupply.Translator;
+using LMSupply.Translator.Models;
 
 namespace LMSupply.Integration.Tests.Functional;
 
@@ -182,6 +183,34 @@ public class TranslatorFunctionalTests
         result.TranslatedText.Should().Be(expected);
     }
 
+    // Known answer for the multilingual GGUF model: greedy decoding, so the text is the same on every run of one build.
+    [Fact]
+    [Trait("Axis", "Quality")]
+    public async Task Q_EnglishToKorean_TranslatesTheWholeText()
+    {
+        await using var model = await LocalTranslator.LoadAsync("en-ko", cancellationToken: TestContext.Current.CancellationToken);
+
+        var result = await model.TranslateAsync(
+            "The museum is closed on Mondays. Tickets cost 12 dollars, and children under six enter for free.",
+            TestContext.Current.CancellationToken);
+
+        result.TranslatedText.Should().ContainAll("박물관", "월요일", "12", "무료");
+        result.TranslatedText.Should().MatchRegex("6세|여섯");
+        result.IsTruncated.Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Axis", "Quality")]
+    public async Task Q_MultilingualModel_TranslatesIntoTheLanguageTheOptionsName()
+    {
+        await using var model = await LocalTranslator.LoadAsync(
+            "index-translate-2b", new TranslatorOptions { TargetLanguage = "en" }, cancellationToken: TestContext.Current.CancellationToken);
+
+        var result = await model.TranslateAsync("박물관은 월요일에 문을 닫습니다.", TestContext.Current.CancellationToken);
+
+        result.TranslatedText.ToLowerInvariant().Should().ContainAll("museum", "closed", "monday");
+    }
+
     // ── E axis: Edge Cases ──────────────────────────────────────────
 
     [Fact]
@@ -297,7 +326,8 @@ public class TranslatorFunctionalTests
             m.Architecture.Should().NotBeNullOrEmpty($"Architecture should be set for {m.AliasName}");
             m.SourceLanguage.Should().NotBeNullOrEmpty($"SourceLanguage should be set for {m.AliasName}");
             m.TargetLanguage.Should().NotBeNullOrEmpty($"TargetLanguage should be set for {m.AliasName}");
-            m.TokenizerFile.Should().NotBeNullOrEmpty($"TokenizerFile should be set for {m.AliasName}");
+            if (m.Format == TranslatorModelFormat.Onnx)
+                m.TokenizerFile.Should().NotBeNullOrEmpty($"TokenizerFile should be set for {m.AliasName}");
         });
     }
 
@@ -350,7 +380,6 @@ public class TranslatorFunctionalTests
         var models = LocalTranslator.GetAvailableModels().ToList();
 
         models.Should().Contain(["ko-en", "ja-en", "zh-en"]);
-        models.Should().NotContain("en-ko", "no English→Korean ONNX export is published");
     }
 
     [Fact]
@@ -374,9 +403,9 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Loading")]
     public void L_GetAllModels_AllHaveTokenizerFile()
     {
-        // Translator models use auto-discovery for encoder/decoder
-        // but should always have a tokenizer file specified
-        var models = LocalTranslator.GetAllModels().ToList();
+        // ONNX translator models use auto-discovery for encoder/decoder
+        // but should always have a tokenizer file specified; a GGUF file holds its own
+        var models = LocalTranslator.GetAllModels().Where(m => m.Format == TranslatorModelFormat.Onnx).ToList();
 
         foreach (var model in models)
         {
