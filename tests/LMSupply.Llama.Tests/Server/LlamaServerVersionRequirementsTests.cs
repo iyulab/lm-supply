@@ -41,6 +41,8 @@ public class LlamaServerVersionRequirementsTests
     {
         LlamaServerVersionRequirements.GetMinimumBuild("decisions").Should().Be(11361);
         LlamaServerVersionRequirements.GetMinimumBuild("decisions-clef").Should().Be(11371);
+        LlamaServerVersionRequirements.GetMinimumBuild("decisions-clef2").Should().Be(13298);
+        LlamaServerVersionRequirements.GetMinimumBuild("decisions-nemotron").Should().Be(13263);
     }
 
     [Fact]

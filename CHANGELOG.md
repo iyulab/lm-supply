@@ -25,6 +25,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 - **Loading a GGUF model again with different `LlamaOptions` starts a server with those options.** The server pool matched a running or idle server by model, context, backend and mode only, so a second load of the same model in one process got the first load's server — its Flash Attention, KV cache types, batch sizes and speculative decoding — and the new options were ignored without a word. Servers are now shared only between loads whose `LlamaOptions` produce the same server arguments (a server with a larger context is still shared); an idle server of the model started with other options is stopped before the new one starts. Loads that pass no `LlamaOptions` share with each other when their `MaxConcurrentRequests` and `PromptCacheLimitMiB` agree — the rest of their options is sized to the host at each load.
 
+- **A native decision model of a type the installed llama-server does not know is refused with the build it needs.** `LocalDecider` knew the minimum build of the first native types only, so a Nemotron 3.5 Decision model (`nvidia-nemotron-decision`, from `b13263`) or a Clef-2 model (`clef2`, from `b13298`) was started on an older server and failed as a server that exited before it was ready. It now throws `InferenceBackendVersionException` (`ActualVersion`, `MinimumVersion`) before a server is started. The message of that exception, for every model, says to pin a build (`PinnedVersion`) or provide one (`ServerBinaryPath`) instead of deleting the cache: the latest stable llama.cpp release, which a fresh download takes, can be older than the model needs.
+
 ## [0.145.0] - 2026-12-19
 
 ### Added

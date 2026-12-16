@@ -78,12 +78,15 @@ public static class LocalDecider
     }
 
     /// <summary>
-    /// The minimum-build key for a model with <paramref name="decisionType"/> (from its GGUF metadata): native decision
-    /// models need the build that serves <c>/v1/systemone</c>, and the clef type a later one. Null for other models.
+    /// The minimum-build key for a model with <paramref name="decisionType"/> and <paramref name="architecture"/> (both from its
+    /// GGUF metadata): native decision models need the build that serves <c>/v1/systemone</c>, and some types a later one.
+    /// Null for other models.
     /// </summary>
-    internal static string? VersionRequirementKey(string? decisionType) => decisionType switch
+    internal static string? VersionRequirementKey(string? decisionType, string? architecture) => decisionType switch
     {
         null or "" => null,
+        _ when string.Equals(architecture, "clef2", StringComparison.OrdinalIgnoreCase) => "decisions-clef2",
+        _ when string.Equals(decisionType, "nvidia-nemotron-decision", StringComparison.OrdinalIgnoreCase) => "decisions-nemotron",
         _ when string.Equals(decisionType, "clef", StringComparison.OrdinalIgnoreCase) => "decisions-clef",
         _ => "decisions",
     };
@@ -127,7 +130,7 @@ public static class LocalDecider
         // A native decision model needs a build that serves it. A cached build that is too old is updated once
         // (a pinned version is never exceeded, so Validate then reports it); with downloads disabled it is reported.
         var native = metadata?.DecisionType is not null;
-        if (VersionRequirementKey(metadata?.DecisionType) is { } requirement)
+        if (VersionRequirementKey(metadata?.DecisionType, metadata?.Architecture) is { } requirement)
         {
             if (!options.DisableAutoDownload && !LlamaServerVersionRequirements.MeetsMinimum(serverVersion, requirement))
             {

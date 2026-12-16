@@ -23,6 +23,8 @@ public static partial class LlamaServerVersionRequirements
         ["load-mode"]         = 10105,  // --load-mode replaces --mmap/--no-mmap/--mlock (b10103 lacks it; b10104 untagged)
         ["decisions"]         = 11361,  // native decision models: POST /v1/systemone, output_modalities "decisions"
         ["decisions-clef"]    = 11371,  // the clef decision model type, which reads every question in one prompt
+        ["decisions-clef2"]   = 13298,  // the clef2 architecture (its decision type is still clef); b13298 is the first release with it
+        ["decisions-nemotron"] = 13263, // the nvidia-nemotron-decision type; b13263 is the first release with it
     };
 
     /// <summary>
@@ -108,7 +110,8 @@ public static partial class LlamaServerVersionRequirements
             throw new LMSupply.Exceptions.InferenceBackendVersionException(
                 $"llama-server {serverVersion} is too old for {chatFormatName} models. " +
                 $"Minimum required: b{minBuild}. " +
-                $"Delete the cached llama-server to trigger a fresh download of the latest version.",
+                $"Without a pin the latest stable llama.cpp release is used, which can be older than that: " +
+                $"set LlamaServerUpdateOptions.PinnedVersion to b{minBuild} or newer, or ServerBinaryPath to such a build.",
                 serverVersion,
                 $"b{minBuild}");
         }

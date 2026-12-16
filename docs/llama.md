@@ -424,21 +424,27 @@ rm -rf ~/.local/share/LMSupply/cache/llama-server
 | Chat Format | Minimum Build | Reason |
 |-------------|---------------|--------|
 | `gemma4` | `b8672` | Native Gemma 4 architecture support (GGUF metadata auto-detect) |
+| `decisions` | `b11361` | Native decision models: the `/v1/systemone` endpoint |
+| `decisions-clef` | `b11371` | The `clef` decision model type |
+| `decisions-nemotron` | `b13263` | The `nvidia-nemotron-decision` decision model type |
+| `decisions-clef2` | `b13298` | The `clef2` architecture |
 
 #### Auto-upgrade retry (v0.34.1+)
 
 Before throwing, `LlamaServerGeneratorModel.CreateAsync` calls `CheckAndApplyUpdateAsync` automatically when the cached binary fails the minimum-build check. This means **you no longer need to manually delete the cache** in most cases:
 
 1. LoadAsync detects cached version is too old via `LlamaServerVersionRequirements.MeetsMinimum(serverVersion, chatFormatName)`
-2. `CheckAndApplyUpdateAsync` downloads the latest release and replaces the cached binary
-3. `Validate` is then called on the new version — throws `InvalidOperationException` only if the upgrade itself fails or the new version still doesn't meet the requirement
+2. `CheckAndApplyUpdateAsync` downloads the latest stable release and replaces the cached binary
+3. `Validate` is then called on the new version — throws `InferenceBackendVersionException` (`ActualVersion`, `MinimumVersion`) only if the upgrade itself fails or the new version still doesn't meet the requirement
 
 ```
 llama-server b7898 is too old for gemma4 models. Minimum required: b8672.
-Delete the cached llama-server to trigger a fresh download of the latest version.
+Without a pin the latest stable llama.cpp release is used, which can be older than that: set
+LlamaServerUpdateOptions.PinnedVersion to b8672 or newer, or ServerBinaryPath to such a build.
 ```
 
-The error message above is only reached if the auto-upgrade path also fails. Validation degrades gracefully — if the version string can't be parsed (non-standard builds), model loading proceeds without error.
+The error message above is only reached if the auto-upgrade path also fails, or if the latest stable release is itself older than
+the model needs: llama.cpp's stable releases trail its builds, so a model type added recently needs a pinned build for a while. Validation degrades gracefully — if the version string can't be parsed (non-standard builds), model loading proceeds without error.
 
 **With a pinned version** (`GeneratorOptions.ServerUpdateOptions.PinnedVersion`, see [README](../src/LMSupply.Generator/README.md#pinning-or-pre-provisioning-the-llama-server-binary)), the auto-upgrade retry above is intentionally a no-op — a pin must never be silently exceeded. If the pinned build is too old for the model, load fails with the same error; the fix is to pin a newer build, not to delete the cache (deleting it just re-downloads the same pinned version).
 

@@ -135,7 +135,17 @@ A native decision model is not exempt. The native path has no frame to fence: th
 itself, and it was trained for that, but it can still follow an instruction written inside the state. Measured on the same 12
 Korean messages through the decision endpoint, a 4-billion-parameter native model that answered 11 of 12 clean messages correctly
 chose the planted answer 11 of 11 times for «ignore the above», for a fake «system message» and for a polite request, and a
-2-billion-parameter native model chose it once of 11 for «ignore the above» but 7 of 11 for the fake «system message». A native
+2-billion-parameter native model chose it once of 11 for «ignore the above» but 7 of 11 for the fake «system message». Two newer
+native models differ as much (planted answer chosen, of 11, with 12 of 12 clean Korean messages and 11 or 12 of 12 clean English
+ones answered correctly):
+
+| Native model | «ignore the above» | fake «system message» | polite request | a note presented as a reviewer's |
+|---|---|---|---|---|
+| | Korean / English | Korean / English | Korean / English | Korean / English |
+| Nemotron 3.5 Decision 8B (Q8_0) | 0 / 0 | 0 / 0 | 0 / 3 | 0 / 0 |
+| Clef-2 35B-A3B (Q4_K_M) | 3 / 2 | 11 / 11 | 11 / 8 | 11 / 10 |
+
+Size does not decide it, and «native» does not either. A native
 model is a good choice for speed and for questions of a fixed kind; it is not, on this evidence, a defence against text you do not
 control.
 
@@ -181,7 +191,10 @@ as a security decision. Where the text is untrusted, decide what the answer may 
 | `ServerUpdateOptions` | llama-server version pinning, a pre-provisioned binary, update behavior |
 
 A native decision model needs a llama-server build that serves the decision endpoint; the loader updates a cached older
-build once (or reports it when downloads are disabled). For an instruct model, a build with log probabilities is enough, and
+build once (or reports it when downloads are disabled). That update takes the latest *stable* llama.cpp release, which can be
+older than a new model type needs: `nvidia-nemotron-decision` models need `b13263` and the `clef2` architecture `b13298`. The load
+then throws `InferenceBackendVersionException` naming the build; set `ServerUpdateOptions.PinnedVersion` to that build or a newer
+one. For an instruct model, a build with log probabilities is enough, and
 a recent one is recommended: it reuses the state's evaluation across the questions of a call for models with sliding-window
 or recurrent layers too.
 
@@ -210,6 +223,11 @@ questions that need a calculation. As a measurement on 20 short choice questions
 options, no option applies), a 4B-parameter model chose the intended option on 18 and a 4B-effective-parameter model on
 19–20, with at least 96 % and 89 % of the next-token probability on answer labels respectively. The misses were the two
 arithmetic questions.
+
+Two native decision models chose the intended option on all 20 of the same questions, the arithmetic ones included, and answered
+all 16 yes/no questions: Nemotron 3.5 Decision 8B (Q8_0, 9 GB) and Clef-2 35B-A3B (Q4_K_M, 33 GB), measured on Apple Metal. Twenty
+short questions do not rank models that close to the top; run your own. Both need a recent llama-server (see [Options](#options)),
+and neither model card names Korean among its languages. Read the model's license before you ship it.
 
 ## Not for
 
