@@ -214,7 +214,9 @@ if (!await artifacts.IsAvailableOfflineAsync("org/model-GGUF"))
 
 `LocalDecider.GetDownloadSizeBytesAsync`, `GetRemainingDownloadBytesAsync`, `IsModelDownloadedAsync`, `DownloadModelAsync` and
 `DeleteModel` answer for the GGUF file alone: the quantization a load picks, at the length the repository lists.
-`RuntimeBytes` is the llama-server build a load would run.
+`RuntimeBytes` is the llama-server build a load would run; it is null when its size cannot be told, also when the cached build is
+too old for a native decision model. `DownloadAsync` then updates it, or throws `InferenceBackendVersionException` when the
+latest stable release is too old as well.
 
 ## Choosing a model
 
@@ -225,7 +227,8 @@ options, no option applies), a 4B-parameter model chose the intended option on 1
 arithmetic questions.
 
 Two native decision models chose the intended option on all 20 of the same questions, the arithmetic ones included, and answered
-all 16 yes/no questions: Nemotron 3.5 Decision 8B (Q8_0, 9 GB) and Clef-2 35B-A3B (Q4_K_M, 33 GB), measured on Apple Metal. Twenty
+16 of 16 yes/no questions correctly: Nemotron 3.5 Decision 8B (Q8_0 of a community conversion, 9 GB) and Clef-2 35B-A3B (Q4_K_M,
+33 GB), measured on Apple Metal. Twenty
 short questions do not rank models that close to the top; run your own. Both need a recent llama-server (see [Options](#options)),
 and neither model card names Korean among its languages. Read the model's license before you ship it.
 

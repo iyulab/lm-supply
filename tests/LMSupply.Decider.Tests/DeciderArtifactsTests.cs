@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using LMSupply.Exceptions;
 using LMSupply.Lifecycle;
 using LMSupply.Llama.Server;
 
@@ -48,9 +49,40 @@ public sealed class DeciderArtifactsTests : IDisposable
         File.WriteAllBytes(Path.Combine(snapshot, "tiny-decider.Q4_K_M.gguf"), new byte[length]);
     }
 
-    private void SeedServer()
+    // A GGUF header with the two keys that say which llama-server build a decision model needs
+    private void SeedDecisionModel(string architecture, string decisionType)
     {
-        var versionDir = Path.Combine(ServerCache, "b9898", "cpu");
+        var bytes = new MemoryStream();
+        using (var w = new BinaryWriter(bytes, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write("GGUF"u8);
+            w.Write(3u);
+            w.Write(0UL);
+            w.Write(2UL);
+            foreach (var (key, value) in new[] { ("general.architecture", architecture), ($"{architecture}.decision.type", decisionType) })
+            {
+                WriteString(w, key);
+                w.Write(8u); // string
+                WriteString(w, value);
+            }
+        }
+
+        SeedModel();
+        var content = new byte[1000];
+        bytes.ToArray().CopyTo(content, 0);
+        File.WriteAllBytes(Path.Combine(RepoDir, "snapshots", "main", "tiny-decider.Q4_K_M.gguf"), content);
+
+        static void WriteString(BinaryWriter w, string text)
+        {
+            var utf8 = System.Text.Encoding.UTF8.GetBytes(text);
+            w.Write((ulong)utf8.Length);
+            w.Write(utf8);
+        }
+    }
+
+    private void SeedServer(string version = "b9898")
+    {
+        var versionDir = Path.Combine(ServerCache, version, "cpu");
         Directory.CreateDirectory(versionDir);
         File.WriteAllBytes(Path.Combine(versionDir, OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server"), "binary"u8.ToArray());
     }
@@ -88,6 +120,26 @@ public sealed class DeciderArtifactsTests : IDisposable
 
         // Downloads disabled: the download must be satisfied from the caches, so this proves nothing is fetched
         await new DeciderArtifacts(Options(offline: true)).DownloadAsync(Repo, cancellationToken: Ct);
+    }
+
+    [Theory]
+    [InlineData("b13262", false)]
+    [InlineData("b13263", true)]
+    public async Task A_decision_model_is_available_offline_only_with_a_llama_server_that_serves_it(string server, bool available)
+    {
+        SeedListing();
+        SeedDecisionModel("mistral3", "nvidia-nemotron-decision");
+        SeedServer(server);
+        var artifacts = new DeciderArtifacts(Options(offline: true));
+
+        (await artifacts.IsAvailableOfflineAsync(Repo, Ct)).Should().Be(available, "a load is refused on an older build");
+        (await artifacts.GetRemainingDownloadAsync(Repo, Ct)).Should().Be(new RemainingDownload(0, available ? 0 : null));
+
+        var download = () => artifacts.DownloadAsync(Repo, cancellationToken: Ct);
+        if (available)
+            await download.Should().NotThrowAsync();
+        else
+            (await download.Should().ThrowAsync<InferenceBackendVersionException>()).Which.MinimumVersion.Should().Be("b13263");
     }
 
     [Fact]

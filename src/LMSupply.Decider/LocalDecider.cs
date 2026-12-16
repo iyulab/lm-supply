@@ -50,16 +50,7 @@ public static class LocalDecider
         var (modelId, modelPath) = await ResolveModelFileAsync(modelIdOrPath, options, progress, cancellationToken)
             .ConfigureAwait(false);
 
-        GgufMetadata? metadata = null;
-        try
-        {
-            metadata = await GgufMetadataReader.ReadAsync(modelPath, false, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            Trace.TraceInformation($"[LocalDecider] GGUF metadata reading failed: {ex.Message}");
-        }
-
+        var metadata = await ReadMetadataAsync(modelPath, cancellationToken).ConfigureAwait(false);
         var lease = await LeaseServerAsync(modelPath, metadata, options, progress, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -123,26 +114,11 @@ public static class LocalDecider
             progress,
             cancellationToken).ConfigureAwait(false);
 
+        var native = metadata?.DecisionType is not null;
+        installation = await EnsureServesAsync(
+            metadata, installation, updateService, preferredBackend, options.DisableAutoDownload, progress, cancellationToken).ConfigureAwait(false);
         var serverPath = installation.ServerPath;
         var backend = installation.Backend;
-        var serverVersion = installation.Version;
-
-        // A native decision model needs a build that serves it. A cached build that is too old is updated once
-        // (a pinned version is never exceeded, so Validate then reports it); with downloads disabled it is reported.
-        var native = metadata?.DecisionType is not null;
-        if (VersionRequirementKey(metadata?.DecisionType, metadata?.Architecture) is { } requirement)
-        {
-            if (!options.DisableAutoDownload && !LlamaServerVersionRequirements.MeetsMinimum(serverVersion, requirement))
-            {
-                var retry = await updateService.CheckAndApplyUpdateAsync(preferredBackend, progress, cancellationToken)
-                    .ConfigureAwait(false);
-                serverPath = retry.ServerPath;
-                backend = retry.Backend;
-                serverVersion = retry.NewVersion ?? retry.PreviousVersion;
-            }
-
-            LlamaServerVersionRequirements.Validate(serverVersion, requirement);
-        }
 
         var contextSize = ResolveContextSize(options.ContextSize, metadata?.ContextLength);
         var serverConfig = new LlamaServerConfig
@@ -163,7 +139,7 @@ public static class LocalDecider
             // they are; raising this value means raising them to b12023 first.
             Parallel = 1,
             Mode = ServerMode.Generation,
-            ServerVersion = serverVersion,
+            ServerVersion = installation.Version,
             ShutdownTimeout = TimeSpan.FromSeconds(10)
         };
 
@@ -178,6 +154,63 @@ public static class LocalDecider
             serverLease,
             ct => LlamaServerPool.Instance.LeaseAsync(serverPath, serverConfig, backend, null, ct),
             $"LocalDecider '{Path.GetFileName(modelPath)}'");
+    }
+
+    // The file's GGUF metadata, or null when it cannot be read; the load then goes on without it
+    private static async Task<GgufMetadata?> ReadMetadataAsync(string modelPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await GgufMetadataReader.ReadAsync(modelPath, false, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            Trace.TraceInformation($"[LocalDecider] GGUF metadata reading failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>The metadata of the GGUF file a load picks, read from the cache (or the local file) only.</summary>
+    /// <exception cref="ModelNotFoundException">The file is not cached.</exception>
+    internal static async Task<GgufMetadata?> ReadCachedMetadataAsync(string modelIdOrPath, DeciderOptions options, CancellationToken cancellationToken)
+    {
+        options = options.Clone();
+        options.DisableAutoDownload = true;
+        var (_, path) = await ResolveModelFileAsync(modelIdOrPath, options, progress: null, cancellationToken).ConfigureAwait(false);
+        return await ReadMetadataAsync(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether llama-server <paramref name="serverVersion"/> is new enough for the model with <paramref name="metadata"/>.</summary>
+    internal static bool Serves(string? serverVersion, GgufMetadata? metadata) =>
+        VersionRequirementKey(metadata?.DecisionType, metadata?.Architecture) is not { } requirement
+        || LlamaServerVersionRequirements.MeetsMinimum(serverVersion, requirement);
+
+    /// <summary>
+    /// The server to run the model with <paramref name="metadata"/> on: <paramref name="installation"/> when it is new enough,
+    /// otherwise the result of updating it once (a pinned version is never exceeded; with <paramref name="localFilesOnly"/>
+    /// nothing is updated).
+    /// </summary>
+    /// <exception cref="InferenceBackendVersionException">The server is still older than the model needs.</exception>
+    internal static async Task<LlamaServerInstallation> EnsureServesAsync(
+        GgufMetadata? metadata,
+        LlamaServerInstallation installation,
+        LlamaServerUpdateService updateService,
+        LlamaServerBackend preferredBackend,
+        bool localFilesOnly,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        if (VersionRequirementKey(metadata?.DecisionType, metadata?.Architecture) is not { } requirement)
+            return installation;
+
+        if (!localFilesOnly && !LlamaServerVersionRequirements.MeetsMinimum(installation.Version, requirement))
+        {
+            var retry = await updateService.CheckAndApplyUpdateAsync(preferredBackend, progress, cancellationToken).ConfigureAwait(false);
+            installation = new LlamaServerInstallation(retry.ServerPath, retry.Backend, retry.NewVersion ?? retry.PreviousVersion);
+        }
+
+        LlamaServerVersionRequirements.Validate(installation.Version, requirement);
+        return installation;
     }
 
     private static async Task<(string ModelId, string ModelPath)> ResolveModelFileAsync(

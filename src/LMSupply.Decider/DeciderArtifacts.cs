@@ -1,3 +1,4 @@
+using LMSupply.Exceptions;
 using LMSupply.Hardware;
 using LMSupply.Lifecycle;
 using LMSupply.Llama.Server;
@@ -23,6 +24,7 @@ public sealed class DeciderArtifacts : IModelArtifacts
     public string Kind => "decider";
 
     /// <inheritdoc />
+    /// <remarks>False as well when the cached llama-server is older than the model needs: the load would be refused.</remarks>
     public async Task<bool> IsAvailableOfflineAsync(string modelId, CancellationToken cancellationToken = default)
     {
         if (!await LocalDecider.IsModelDownloadedAsync(modelId, _options, cancellationToken))
@@ -30,8 +32,7 @@ public sealed class DeciderArtifacts : IModelArtifacts
 
         try
         {
-            await Server().AcquireServerAsync(Backend(), localFilesOnly: true, progress: null, cancellationToken);
-            return true;
+            return await CachedServerServesAsync(modelId, cancellationToken);
         }
         catch (ModelNotFoundException)
         {
@@ -40,19 +41,42 @@ public sealed class DeciderArtifacts : IModelArtifacts
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The runtime's size is null when the model is cached and the cached llama-server is older than it needs: an update is
+    /// due, and whether the newest release is new enough is known only when it is made.
+    /// </remarks>
     public async Task<RemainingDownload> GetRemainingDownloadAsync(string modelId, CancellationToken cancellationToken = default)
-        => new(await LocalDecider.GetRemainingDownloadBytesAsync(modelId, _options, cancellationToken),
-            await Server().GetRemainingDownloadBytesAsync(Backend(), cancellationToken));
+    {
+        var model = await LocalDecider.GetRemainingDownloadBytesAsync(modelId, _options, cancellationToken);
+        var runtime = await Server().GetRemainingDownloadBytesAsync(Backend(), cancellationToken);
+        if (model == 0 && runtime == 0 && !await CachedServerServesAsync(modelId, cancellationToken))
+            runtime = null;
+        return new(model, runtime);
+    }
 
     /// <inheritdoc />
+    /// <exception cref="InferenceBackendVersionException">
+    /// The llama-server that can be had — the pinned one, or the latest stable release — is older than the model needs. The
+    /// model file is downloaded by then.
+    /// </exception>
     public async Task DownloadAsync(string modelId, IProgress<DownloadProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         await LocalDecider.DownloadModelAsync(modelId, _options, progress, cancellationToken);
-        await Server().AcquireServerAsync(Backend(), localFilesOnly: false, progress, cancellationToken);
+        var server = Server();
+        var backend = Backend();
+        var installation = await server.AcquireServerAsync(backend, localFilesOnly: false, progress, cancellationToken);
+        var metadata = await LocalDecider.ReadCachedMetadataAsync(modelId, _options, cancellationToken);
+        await LocalDecider.EnsureServesAsync(metadata, installation, server, backend, _options.DisableAutoDownload, progress, cancellationToken);
     }
 
     /// <inheritdoc />
     public bool Delete(string modelId) => LocalDecider.DeleteModel(modelId, _options);
+
+    private async Task<bool> CachedServerServesAsync(string modelId, CancellationToken cancellationToken)
+    {
+        var installation = await Server().AcquireServerAsync(Backend(), localFilesOnly: true, progress: null, cancellationToken);
+        return LocalDecider.Serves(installation.Version, await LocalDecider.ReadCachedMetadataAsync(modelId, _options, cancellationToken));
+    }
 
     private LlamaServerUpdateService Server() => LlamaServerUpdateService.Resolve(_options.ServerUpdateOptions);
 
