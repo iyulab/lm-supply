@@ -105,7 +105,7 @@ public sealed class LiveDeciderTests
     }
 
     private static Task<IDeciderModel> LoadAsync(string path) =>
-        LocalDecider.LoadAsync(path, new DeciderOptions { DisableAutoDownload = true }, cancellationToken: TestContext.Current.CancellationToken);
+        LocalDecider.LoadAsync(path, LiveServer.Options(), cancellationToken: TestContext.Current.CancellationToken);
 
     private static void Report(string line)
     {
