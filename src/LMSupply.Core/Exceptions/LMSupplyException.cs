@@ -379,6 +379,14 @@ public enum InferenceBackendStartStage
     /// <summary>The process ran and exited before it reported ready; <see cref="InferenceBackendStartException.ExitCode"/> holds its exit code.</summary>
     ExitedBeforeReady,
 
+    /// <summary>
+    /// Windows refused to run the program or a library it loads: Smart App Control or another application-control policy does
+    /// not trust the file. <see cref="InferenceBackendStartException.ExitCode"/> holds the status when the process was created and
+    /// ended that way, and is <see langword="null"/> when it was never created. The refusal can be momentary, so one more attempt
+    /// is reasonable; after that a person has to allow the files.
+    /// </summary>
+    RefusedByPolicy,
+
     /// <summary>The process kept running but showed no activity for the stall limit.</summary>
     Stalled,
 

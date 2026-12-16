@@ -73,6 +73,46 @@ public sealed class LlamaServerStartFailureTests : IDisposable
         ex.StartupLog.Should().Contain("invalid argument");
     }
 
+    [Theory]
+    [InlineData(-1058471934, true)]               // 0xC0E90002, STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION
+    [InlineData(unchecked((int)0xC0000428), true)] // STATUS_INVALID_IMAGE_HASH
+    [InlineData(unchecked((int)0xC0000362), true)] // STATUS_ACCESS_DISABLED_BY_POLICY_PATH
+    [InlineData(unchecked((int)0xC0000005), false)] // access violation
+    [InlineData(unchecked((int)0xC0000135), false)] // a DLL that is missing
+    [InlineData(1, false)]
+    [InlineData(0, false)]
+    public void An_exit_code_says_whether_windows_refused_the_program(int exitCode, bool refused) =>
+        WindowsExecutionPolicy.IsRefusal(exitCode).Should().Be(refused);
+
+    [Theory]
+    [InlineData(4551, InferenceBackendStartStage.RefusedByPolicy)] // ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION
+    [InlineData(4581, InferenceBackendStartStage.RefusedByPolicy)] // ERROR_SYSTEM_INTEGRITY_REPUTATION_UNATTAINABLE
+    [InlineData(1260, InferenceBackendStartStage.RefusedByPolicy)] // ERROR_ACCESS_DISABLED_BY_POLICY
+    [InlineData(2, InferenceBackendStartStage.NotLaunched)]        // ERROR_FILE_NOT_FOUND
+    [InlineData(5, InferenceBackendStartStage.NotLaunched)]        // ERROR_ACCESS_DENIED
+    public void A_launch_windows_refused_is_told_apart_from_one_that_found_no_program(int error, InferenceBackendStartStage stage)
+    {
+        var failure = new InvalidOperationException("start", new System.ComponentModel.Win32Exception(error));
+
+        var (actual, message) = LlamaServerProcess.LaunchFailure(failure, "the-path", LlamaServerBackend.Cpu, "dir");
+
+        actual.Should().Be(stage);
+        message.Should().Contain("the-path");
+    }
+
+    [Fact]
+    public async Task A_server_windows_refused_after_it_was_created_is_reported_as_refused()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a 32-bit exit code");
+        var path = StandIn("", "exit -1058471934");
+
+        var ex = await StartAsync(path);
+
+        ex.Stage.Should().Be(InferenceBackendStartStage.RefusedByPolicy);
+        ex.ExitCode.Should().Be(-1058471934);
+        ex.Message.Should().Contain("Smart App Control");
+    }
+
     [Fact]
     public async Task A_start_failure_is_a_model_load_failure_not_a_programming_error()
     {

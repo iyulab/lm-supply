@@ -293,6 +293,13 @@ export LD_LIBRARY_PATH=/usr/local/cuda/lib64:$LD_LIBRARY_PATH
 reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem" /v "LongPathsEnabled" /t REG_DWORD /d 1 /f
 ```
 
+**Smart App Control or another application-control policy refuses llama-server:**
+- The load throws `InferenceBackendStartException` with `Stage` `RefusedByPolicy` (exit code `-1058471934`, `0xC0E90002`, when the
+  process was created first). The llama-server builds LMSupply downloads come from the llama.cpp releases, which are not code-signed.
+- Try once more: a refusal from a reputation check can be momentary.
+- On a managed machine, allow the files in the policy. An application can ship a signed llama-server and name it with
+  `LlamaServerUpdateOptions.ServerBinaryPath`.
+
 **Antivirus interference:**
 - Add cache directory to exclusions: `%USERPROFILE%\.cache\lm-supply`
 

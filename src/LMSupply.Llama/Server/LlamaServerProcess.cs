@@ -180,8 +180,9 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
+            var (stage, message) = LaunchFailure(ex, _serverPath, _backend, workingDir);
             throw new InferenceBackendStartException(
-                DidNotLaunchMessage(_serverPath, _backend, workingDir), InferenceBackendStartStage.NotLaunched,
+                message, stage,
                 modelId: _config.ModelPath, innerException: ex);
         }
 
@@ -349,6 +350,9 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
         {
         }
 
+        if (_process!.HasExited && WindowsExecutionPolicy.IsRefusal(_process.ExitCode))
+            return (InferenceBackendStartStage.RefusedByPolicy, WindowsExecutionPolicy.Explanation.TrimEnd('.'));
+
         return HasFatalStartupError(stderrBuilder)
             ? (InferenceBackendStartStage.RejectedCommandLine, "llama-server rejected its command line and exited (see stderr)")
             : (InferenceBackendStartStage.ExitedBeforeReady, "the process exited before answering /health");
@@ -452,6 +456,14 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
     /// The message for a launch that produced no process. Shared by both detection points so they
     /// cannot drift into saying different things about the same failure.
     /// </summary>
+    /// <summary>Where and why a launch that threw failed: refused by the operating system's policy, or not created at all.</summary>
+    internal static (InferenceBackendStartStage Stage, string Message) LaunchFailure(
+        Exception exception, string serverPath, LlamaServerBackend backend, string workingDir) =>
+        WindowsExecutionPolicy.IsRefusal(exception)
+            ? (InferenceBackendStartStage.RefusedByPolicy,
+                $"llama-server did not launch: '{serverPath}' (backend {backend}). {WindowsExecutionPolicy.Explanation}")
+            : (InferenceBackendStartStage.NotLaunched, DidNotLaunchMessage(serverPath, backend, workingDir));
+
     internal static string DidNotLaunchMessage(string serverPath, LlamaServerBackend backend, string workingDir) =>
         $"llama-server did not launch: '{serverPath}' (backend {backend}, working directory " +
         $"'{workingDir}'). The process was never created, so there is no exit code or error output " +
