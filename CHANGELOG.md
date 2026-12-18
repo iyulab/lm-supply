@@ -6,6 +6,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+## [0.145.0] - 2026-12-19
+
 ### Added
 
 - **Every domain's model catalog is one ladder of five rungs — `entry`, `basic`, `balanced`, `advanced`, `frontier` (`ModelTier`) — and a rung's name is an alias of its model in every registry** (`LocalEmbedder.LoadAsync("entry")`, `"gguf:balanced"`, `LocalTranscriber.LoadAsync("frontier")`). The rungs are ordered by capability and cost; a domain holds only the rungs it has a distinct model for, and an absent rung is `ModelNotFoundException` naming the rungs that exist, never a neighbour. `registry.GetTiers()` lists the occupied rungs (`GgufModelRegistry.GetTiers()` for the GGUF catalog), `ResolveTier(tier, TierFallback.None | Lower | Higher)` / `TryResolveTier` resolve one — a caller that wants the nearest rung says so. A model off the ladder (a voice, a language variant, a preset, a model kept by name) has `Tier == null`. `IModelInfoBase.Tier` is new; the rung alias names no model family or generation, so it keeps working when the catalog moves to a newer model, and what a rung loads is announced here, as before.
