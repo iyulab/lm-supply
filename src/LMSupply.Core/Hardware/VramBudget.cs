@@ -5,10 +5,11 @@ using LMSupply.Runtime;
 namespace LMSupply.Hardware;
 
 /// <summary>
-/// Calculates available VRAM budget for model loading.
-/// Budget is <c>min(total × (1 - margin), free × <see cref="FreeVramSafetyFactor"/>)</c>:
-/// the total-based cap guards thermal/stability headroom; the free-based cap prevents
-/// selecting a model that exceeds what is actually available when other processes share the GPU.
+/// Calculates the VRAM budgets used to choose a model and to load it.
+/// <see cref="GetSelectionBytes(GpuInfo, double)"/> is <c>total × (1 - margin)</c>: a property of the host, so every
+/// process on it chooses the same model. <see cref="GetAvailableBytes(GpuInfo, double)"/> is
+/// <c>min(total × (1 - margin), free × <see cref="FreeVramSafetyFactor"/>)</c>: what fits on the GPU right now, used when
+/// loading to decide how much of the chosen model goes onto it.
 /// Absolute override via environment variable <see cref="BudgetOverrideEnvVar"/> (megabytes).
 /// </summary>
 public static class VramBudget
@@ -109,6 +110,35 @@ public static class VramBudget
         };
 
         return Math.Max(usable, 0);
+    }
+
+    /// <summary>
+    /// The budget a model is chosen against on this host, using the platform-recommended safety margin.
+    /// See <see cref="GetSelectionBytes(GpuInfo, double)"/>.
+    /// </summary>
+    public static long GetSelectionBytes(GpuInfo gpu)
+        => GetSelectionBytes(gpu, GetRecommendedSafetyMargin(gpu));
+
+    /// <summary>
+    /// The budget a model is chosen against: <c>total × (1 - margin)</c>. Free memory is read only when the total is
+    /// unknown. Free memory changes with whatever else holds the GPU at the moment, so a choice that followed it would
+    /// differ between processes on one host, and between a status read and the load that follows it; the choice would
+    /// then name a model that is not the one already downloaded. How much of the chosen model goes onto the GPU is
+    /// decided when it is loaded, from <see cref="GetAvailableBytes(GpuInfo, double)"/>, which does read free memory.
+    /// Honors <see cref="BudgetOverrideEnvVar"/> as an absolute override (MB, margin ignored).
+    /// </summary>
+    public static long GetSelectionBytes(GpuInfo gpu, double safetyMargin)
+        => GetAvailableBytes(SelectionView(gpu), safetyMargin);
+
+    /// <summary>
+    /// The GPU as every choice of model, file and backend sees it: the same device with its free-memory reading
+    /// removed when the total is known, so the choice is a property of the host rather than of what else holds the
+    /// GPU at the moment. A device that reports only free memory is returned unchanged.
+    /// </summary>
+    public static GpuInfo SelectionView(GpuInfo gpu)
+    {
+        ArgumentNullException.ThrowIfNull(gpu);
+        return gpu.TotalMemoryBytes is > 0 && gpu.FreeMemoryBytes is not null ? gpu with { FreeMemoryBytes = null } : gpu;
     }
 
     /// <summary>

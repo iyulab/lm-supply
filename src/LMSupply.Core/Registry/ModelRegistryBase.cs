@@ -299,7 +299,7 @@ public abstract class ModelRegistryBase<TModelInfo> : IModelRegistry<TModelInfo>
     protected TCandidate SelectLargestFitting<TCandidate>(IReadOnlyList<TCandidate> largestFirst)
         where TCandidate : IModelInfoBase, IModelMemoryInfo
     {
-        var availableBytes = VramBudget.GetAvailableBytes(HardwareProfile.Current.GpuInfo);
+        var availableBytes = VramBudget.GetSelectionBytes(HardwareProfile.Current.GpuInfo);
         var selected = SelectLargestFitting(largestFirst, availableBytes, out var fits);
         Trace.TraceInformation(fits
             ? $"[{GetType().Name}] Auto-selected {selected.Id} for a VRAM budget of {availableBytes / (1024 * 1024)} MB"

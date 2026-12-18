@@ -187,7 +187,7 @@ public static class GgufFileSelector
     /// </summary>
     public static AvailableMemory FromHardwareProfile(Hardware.HardwareProfile profile, int contextLength = 4096) =>
         new(
-            VramBytes: profile.GpuInfo.EffectiveAvailableBytes ?? 0,
+            VramBytes: Hardware.VramBudget.SelectionView(profile.GpuInfo).EffectiveAvailableBytes ?? 0,
             RamBytes: profile.SystemMemoryBytes,
             ContextLength: contextLength);
 }

@@ -127,6 +127,35 @@ public class GgufModelDownloaderDecisionTests
         budget.RamBytes.Should().Be(32 * GB);
     }
 
+    // ─── SelectionBudgetFor — the file is chosen for the host, not for the memory free right now ───
+    // 8 GB laptop GPU; one process loaded the 9B IQ4_XS at a 14336-token context and holds the GPU. A second
+    // process on the same host must name the same file (and its status read must agree with its load).
+
+    [Fact]
+    public void SelectionBudgetFor_ABusyGpu_ChoosesTheSameFileAsAnIdleOne()
+    {
+        LMSupply.Runtime.GpuInfo Gpu(long freeBytes) => new()
+        {
+            Vendor = LMSupply.Runtime.GpuVendor.Nvidia,
+            DeviceName = "8 GB laptop GPU",
+            TotalMemoryBytes = 8 * GB,
+            FreeMemoryBytes = freeBytes,
+        };
+        var model = Model() with { DefaultFile = Q4KS.PrimaryFileName, EstimatedSizeBytes = Q4KS.TotalSizeBytes };
+        IReadOnlyList<GgufFileGroup> listing = [Q4KS, Q40, IQ4XS];
+
+        var idle = GgufModelDownloader.SelectionBudgetFor(
+            ExecutionProvider.Auto, Gpu(8 * GB - 300 * MiB), 32 * GB, 14336, out var idleVramOnly);
+        var busy = GgufModelDownloader.SelectionBudgetFor(
+            ExecutionProvider.Auto, Gpu(1300 * MiB), 32 * GB, 14336, out var busyVramOnly);
+
+        busy.Should().Be(idle);
+        busyVramOnly.Should().Be(idleVramOnly).And.BeTrue(
+            "a busy GPU must not turn the file choice into a CPU, RAM-driven one");
+        GgufModelDownloader.DecideRegistryFile(model, listing, busy, busyVramOnly)
+            .Should().Be(GgufModelDownloader.DecideRegistryFile(model, listing, idle, idleVramOnly));
+    }
+
     // ─── PlanFromCachedGroups — what a load settles on from the cache alone ───
     // Two aliases can share one repository and differ only in the file (gemma4-e4b Q4_0,
     // gemma4-e4b-q8_0 Q8_0). A cache holding only the smaller file must not turn the larger alias

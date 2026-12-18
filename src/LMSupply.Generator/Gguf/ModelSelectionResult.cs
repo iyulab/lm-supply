@@ -72,7 +72,8 @@ public sealed record ModelSelectionResult
     /// <summary>Why this model was selected (fits or fallback).</summary>
     public required ModelSelectionReason Reason { get; init; }
 
-    /// <summary>Available VRAM in bytes used as the fit budget.</summary>
+    /// <summary>The VRAM budget, in bytes, the choice was made against: total × (1 - <see cref="SafetyMargin"/>), or the
+    /// override. Free memory at the moment of the choice does not enter it.</summary>
     public required long AvailableVramBytes { get; init; }
 
     /// <summary>
@@ -81,7 +82,7 @@ public sealed record ModelSelectionResult
     /// </summary>
     public required long AvailableSystemRamBytes { get; init; }
 
-    /// <summary>Safety margin applied to raw free VRAM to compute the budget.</summary>
+    /// <summary>Safety margin applied to total VRAM to compute the budget.</summary>
     public required double SafetyMargin { get; init; }
 
     /// <summary>Context length used for KV cache estimation.</summary>

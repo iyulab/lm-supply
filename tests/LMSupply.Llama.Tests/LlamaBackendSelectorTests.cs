@@ -81,6 +81,14 @@ public class LlamaBackendSelectorTests
     }
 
     [Fact]
+    public void Auto_Nvidia_GpuHeldByAnotherProcess_KeepsCuda()
+    {
+        // 8 GB card with 1.3 GB free because another process holds it: the backend is a property of the host.
+        var gpu = Gpu(GpuVendor.Nvidia, "8 GB laptop GPU", 8 * GB) with { FreeMemoryBytes = 1300 * MB };
+        LlamaBackendSelector.MapProvider(ExecutionProvider.Auto, gpu).Should().Be(LlamaServerBackend.Cuda12);
+    }
+
+    [Fact]
     public void Auto_Nvidia_TinyVram_DemotesToCpu()
         => LlamaBackendSelector.MapProvider(ExecutionProvider.Auto, Gpu(GpuVendor.Nvidia, "GT 710", 1 * GB))
             .Should().Be(LlamaServerBackend.Cpu);

@@ -90,9 +90,12 @@ public static class LlamaBackendSelector
 
         // VRAM-budget gate (D1): a dedicated-VRAM backend whose budget is too small for any
         // meaningful offload is worse than CPU — it pays GPU init cost for zero accelerated layers.
-        // VramBudget honors the LMSUPPLY_VRAM_BUDGET_MB override, so a user who knows their iGPU
-        // shares system memory can force a GPU budget and keep the GPU backend.
-        var budget = VramBudget.GetAvailableBytes(gpu);
+        // The gate reads the device's total, not the memory free right now: which server build a host
+        // runs is then the same for every process and for the read-only download answers, and a GPU
+        // another process holds does not switch a load to a build that may not be cached. The load
+        // still places layers by free memory. VramBudget honors the LMSUPPLY_VRAM_BUDGET_MB override,
+        // so a user who knows their iGPU shares system memory can force a GPU budget and keep the GPU backend.
+        var budget = VramBudget.GetSelectionBytes(gpu);
         if (budget < MinVramForGpuOffloadBytes)
         {
             Trace.TraceInformation(

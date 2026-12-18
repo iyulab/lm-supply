@@ -570,10 +570,21 @@ public sealed class GgufModelDownloader : IDisposable
     private static AvailableMemory SelectionBudgetFor(ExecutionProvider provider, int? contextLength, out bool vramOnly)
     {
         var profile = HardwareProfile.For(provider);
-        var cpuBackend = global::LMSupply.Llama.LlamaBackendSelector.MapProvider(provider, profile.GpuInfo)
+        return SelectionBudgetFor(provider, profile.GpuInfo, profile.SystemMemoryBytes, contextLength, out vramOnly);
+    }
+
+    /// <summary>The file-choice budget for a provider on a GPU snapshot (pure; see the overload above).</summary>
+    internal static AvailableMemory SelectionBudgetFor(
+        ExecutionProvider provider, LMSupply.Runtime.GpuInfo probedGpu, long systemRamBytes, int? contextLength, out bool vramOnly)
+    {
+        // The file is chosen for the host, not for the memory free right now: every process on the host and every
+        // read-only answer (IsModelDownloadedAsync, GetRemainingDownloadAsync) then name the same file. The load
+        // reads free memory later, for layer placement and the CPU fallback.
+        var gpu = VramBudget.SelectionView(probedGpu);
+        var cpuBackend = global::LMSupply.Llama.LlamaBackendSelector.MapProvider(provider, gpu)
             == global::LMSupply.Llama.Server.LlamaServerBackend.Cpu;
         return BuildSelectionBudget(
-            cpuBackend, profile.GpuInfo, profile.SystemMemoryBytes,
+            cpuBackend, gpu, systemRamBytes,
             contextLength ?? GgufModelRegistry.DefaultBudgetContextLength, out vramOnly);
     }
 
@@ -793,11 +804,11 @@ public sealed class GgufModelDownloader : IDisposable
         // demotion), VRAM is zeroed so an unreliable iGPU VRAM reading is not used (RAM-driven). On a
         // GPU backend, the VRAM budget is enforced (vramOnly) so a variant is not picked merely because
         // system RAM is large. Raw repo-ID path runs under Auto provider.
-        var cpuBackend = global::LMSupply.Llama.LlamaBackendSelector.MapProvider(
-                ExecutionProvider.Auto, profile.GpuInfo)
+        var gpu = VramBudget.SelectionView(profile.GpuInfo);
+        var cpuBackend = global::LMSupply.Llama.LlamaBackendSelector.MapProvider(ExecutionProvider.Auto, gpu)
             == global::LMSupply.Llama.Server.LlamaServerBackend.Cpu;
         var memory = BuildSelectionBudget(
-            cpuBackend, profile.GpuInfo, profile.SystemMemoryBytes,
+            cpuBackend, gpu, profile.SystemMemoryBytes,
             GgufModelRegistry.DefaultBudgetContextLength, out var vramOnly);
         var selected = GgufFileSelector.Select(groups, memory, preferredQuantization, vramOnly);
         return selected.PrimaryFileName;

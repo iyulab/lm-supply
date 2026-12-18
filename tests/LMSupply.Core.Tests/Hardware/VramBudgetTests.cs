@@ -264,4 +264,24 @@ public class VramBudgetTests
         VramBudget.CanFitModel(gpu, modelBytes).Should().BeFalse(
             because: "26B model must not be selected when only 2509MB is actually free");
     }
+
+    [Fact]
+    public void GetSelectionBytes_IgnoresFreeMemory_WhenTotalIsKnown()
+    {
+        var busy = new GpuInfo { Vendor = GpuVendor.Nvidia, TotalMemoryBytes = 8 * GB, FreeMemoryBytes = 1 * GB };
+        var idle = new GpuInfo { Vendor = GpuVendor.Nvidia, TotalMemoryBytes = 8 * GB, FreeMemoryBytes = 8 * GB };
+
+        VramBudget.GetSelectionBytes(busy, 0.15).Should().Be((long)(8 * GB * 0.85));
+        VramBudget.GetSelectionBytes(idle, 0.15).Should().Be(VramBudget.GetSelectionBytes(busy, 0.15));
+        VramBudget.GetAvailableBytes(busy, 0.15).Should().BeLessThan(VramBudget.GetSelectionBytes(busy, 0.15),
+            because: "the load still reads free memory to decide how much goes onto the GPU");
+    }
+
+    [Fact]
+    public void GetSelectionBytes_FallsBackToFree_WhenTotalIsUnknown()
+    {
+        var gpu = new GpuInfo { Vendor = GpuVendor.Nvidia, FreeMemoryBytes = 4 * GB };
+        VramBudget.GetSelectionBytes(gpu, 0.15).Should().Be((long)(4 * GB * VramBudget.FreeVramSafetyFactor));
+        VramBudget.GetSelectionBytes(new GpuInfo { Vendor = GpuVendor.Nvidia }, 0.15).Should().Be(0);
+    }
 }

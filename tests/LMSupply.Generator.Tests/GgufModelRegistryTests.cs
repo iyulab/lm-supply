@@ -165,9 +165,8 @@ public class GgufModelRegistryTests
     [Fact]
     public void GetAutoSelection_4GBVram_SelectsFast()
     {
-        // 4GB card, 3GB free.
-        // Windows (≤4GB, low-VRAM): budget = min(4×0.75, 3×0.95) = min(3.0, 2.85) = 2.85GB.
-        // Linux: budget = min(4×0.85, 3×0.95) = min(3.4, 2.85) = 2.85GB.
+        // 4GB card, 3GB free. The choice reads the total only.
+        // Windows (≤4GB, low-VRAM): budget = 4×0.75 = 3.0GB. Elsewhere: 4×0.85 = 3.4GB.
         // entry (1.5GB + ~0.75GB KV = 2.25GB) fits on both platforms.
         var gpu = new GpuInfo
         {
@@ -187,7 +186,7 @@ public class GgufModelRegistryTests
     public void GetAutoSelection_KvCacheCountedInBudget()
     {
         // 6.5GB total, 5.0GB free (non-low-VRAM card, margin 15%).
-        // totalCap = 6.5 × 0.85 = 5.525GB, freeCap = 5.0 × 0.95 = 4.75GB → budget = 4.75GB.
+        // budget = 6.5 × 0.85 = 5.525GB (free memory does not enter the choice).
         // balanced (Qwen3.5-9B, 32 KiB/token): 5.7GB weights + 0.13GB KV @ 4096 does NOT fit.
         // basic (Qwen3.5-4B, 32 KiB/token — 8 of 33 layers keep a cache): 3.0GB + 0.13GB fits.
         var gpu = new GpuInfo
@@ -201,7 +200,7 @@ public class GgufModelRegistryTests
         var result = GgufModelRegistry.GetAutoSelection(gpu);
 
         result.Selected.AliasName.Should().Be("gguf:basic",
-            because: "with KV cache @ 4096 included, balanced (5.83GB) exceeds the 4.75GB budget");
+            because: "with KV cache @ 4096 included, balanced (5.83GB) exceeds the 5.525GB budget");
         result.Reason.Should().Be(ModelSelectionReason.Fits);
     }
 
@@ -310,6 +309,29 @@ public class GgufModelRegistryTests
 
         result.Selected.AliasName.Should().Be("gguf:basic");
         result.Reason.Should().Be(ModelSelectionReason.Fits);
+    }
+
+    [Fact]
+    public void GetAutoModel_8GBVram_LowFree_SelectsSameAsIdleGpu()
+    {
+        // 8GB total. Another process holds most of it at the moment of the choice.
+        // The choice is made against 8 × 0.85 = 6.8GB either way, so a second process on the same host
+        // names the same model as the first, and a status read agrees with the load that follows it.
+        GpuInfo Gpu(long freeBytes) => new()
+        {
+            Vendor = GpuVendor.Nvidia,
+            TotalMemoryBytes = 8L * 1024 * 1024 * 1024,
+            FreeMemoryBytes = freeBytes
+        };
+
+        var idle = GgufModelRegistry.GetAutoSelection(Gpu(8L * 1024 * 1024 * 1024 - 300L * 1024 * 1024));
+        var busy = GgufModelRegistry.GetAutoSelection(Gpu(1L * 1024 * 1024 * 1024));
+
+        busy.Selected.RepoId.Should().Be(idle.Selected.RepoId);
+        busy.Selected.DefaultFile.Should().Be(idle.Selected.DefaultFile);
+        busy.AvailableVramBytes.Should().Be(idle.AvailableVramBytes);
+        busy.Selected.ParameterCount.Should().Be(9_000_000_000,
+            because: "balanced (5.83GB with its cache) fits the 6.8GB budget");
     }
 
     [Fact]

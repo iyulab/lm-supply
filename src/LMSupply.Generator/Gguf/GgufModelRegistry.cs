@@ -446,7 +446,7 @@ public static class GgufModelRegistry
         AutoSelectionGoal goal = AutoSelectionGoal.Quality)
     {
         var safetyMargin = VramBudget.GetRecommendedSafetyMargin(gpu);
-        var availableVram = VramBudget.GetAvailableBytes(gpu, safetyMargin);
+        var availableVram = VramBudget.GetSelectionBytes(gpu, safetyMargin);
         return Select(availableVram, safetyMargin, systemRamBytes, budgetContextLength, excludeKnownIssues, goal);
     }
 
@@ -488,7 +488,7 @@ public static class GgufModelRegistry
         var profile = HardwareProfile.For(provider);
         var availableVram = provider == ExecutionProvider.Cpu
             ? 0L
-            : VramBudget.GetAvailableBytes(profile.GpuInfo, VramBudget.GetRecommendedSafetyMargin(profile.GpuInfo));
+            : VramBudget.GetSelectionBytes(profile.GpuInfo, VramBudget.GetRecommendedSafetyMargin(profile.GpuInfo));
         return Evaluate(model, availableVram, profile.SystemMemoryBytes, contextLength ?? DefaultBudgetContextLength);
     }
 
@@ -527,7 +527,7 @@ public static class GgufModelRegistry
     {
         var profile = HardwareProfile.For(provider);
         var safetyMargin = provider == ExecutionProvider.Cpu ? 0d : VramBudget.GetRecommendedSafetyMargin(profile.GpuInfo);
-        var availableVram = provider == ExecutionProvider.Cpu ? 0L : VramBudget.GetAvailableBytes(profile.GpuInfo, safetyMargin);
+        var availableVram = provider == ExecutionProvider.Cpu ? 0L : VramBudget.GetSelectionBytes(profile.GpuInfo, safetyMargin);
         return RecommendCore(availableVram, safetyMargin, profile.SystemMemoryBytes, contextLength ?? DefaultBudgetContextLength, excludeKnownIssues, goal);
     }
 
