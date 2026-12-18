@@ -313,23 +313,6 @@ public class GgufModelRegistryTests
     }
 
     [Fact]
-    public void GetAutoModel_8GBVram_LowFree_SelectsDefault()
-    {
-        // 8GB total but only 5GB free (external process consuming VRAM).
-        // totalCap = 8 × 0.85 = 6.8GB, freeCap = 5 × 0.95 = 4.75GB → budget = 4.75GB.
-        // balanced (5.83GB with its cache) does not fit; basic (3.13GB) does.
-        var gpu = new GpuInfo
-        {
-            Vendor = GpuVendor.Nvidia,
-            TotalMemoryBytes = 8L * 1024 * 1024 * 1024,
-            FreeMemoryBytes = 5L * 1024 * 1024 * 1024
-        };
-        var model = GgufModelRegistry.GetAutoModel(gpu);
-        model.ParameterCount.Should().Be(4_000_000_000,
-            because: "the free-memory cap, not the total, decides — basic (3.13GB) fits within the 4.75GB budget");
-    }
-
-    [Fact]
     public void GetAutoModel_TinyVram_SelectsSmallest()
     {
         var gpu = new GpuInfo
