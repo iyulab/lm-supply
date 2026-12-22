@@ -172,22 +172,7 @@ internal sealed class SentencePiecePairTokenizer : IPairTokenizer
 
         // Format: [CLS/BOS] text1 [SEP/EOS] text2 [SEP/EOS]
         var availableLength = length - 3; // Reserve 3 for special tokens
-        var totalTokens = tokens1.Length + tokens2.Length;
-
-        int len1, len2;
-        if (totalTokens <= availableLength)
-        {
-            len1 = tokens1.Length;
-            len2 = tokens2.Length;
-        }
-        else
-        {
-            // Truncate proportionally, but ensure at least some tokens from each
-            var ratio = (double)availableLength / totalTokens;
-            len1 = Math.Max(1, (int)(tokens1.Length * ratio));
-            len2 = Math.Max(1, Math.Min(tokens2.Length, availableLength - len1));
-            len1 = Math.Min(tokens1.Length, availableLength - len2);
-        }
+        var (len1, len2) = PairTruncation.Fit(tokens1.Length, tokens2.Length, availableLength);
 
         // Sized to real content (see EncodeSequence); EncodePairBatch pads to the longest pair.
         var totalLength = len1 + len2 + 3;

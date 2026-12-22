@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LMSupply.Reranker" />
     <InternalsVisibleTo Include="LMSupply.Text.Core.Tests" />
   </ItemGroup>
 
