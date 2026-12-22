@@ -20,9 +20,10 @@ public sealed class RerankerOptions : LMSupplyOptionsBase
     public string ModelId { get; set; } = "default";
 
     /// <summary>
-    /// Gets or sets the maximum input sequence length.
-    /// Longer inputs will be truncated.
-    /// <para>Default: null (uses model's default, typically 512)</para>
+    /// Gets or sets the maximum input sequence length, in tokens, of a query and one document together.
+    /// An ONNX model truncates a longer input; a GGUF model refuses it with
+    /// <see cref="LMSupply.Exceptions.ContextLengthExceededException"/>.
+    /// <para>Default: null — an ONNX model's own length (typically 512), a GGUF file's trained length up to 8,192.</para>
     /// </summary>
     public int? MaxSequenceLength { get; set; }
 

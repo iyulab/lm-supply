@@ -68,4 +68,49 @@ public sealed class GgufRerankerLiveTests
         scores[1].Should().BeLessThan(0.05f, "the second document is about cell biology");
         scores[0].Should().BeApproximately(ranked[0].Score, 1e-4f, "both entry points are on one scale");
     }
+
+    // About 1,300 tokens of filler, then the answer: a model that saw only the first 512 tokens would not find it.
+    private static string LongPassageWithTheAnswerLast() =>
+        string.Concat(Enumerable.Repeat("The committee met on Tuesday and adjourned without a decision. ", 100)) +
+        "Paris is the capital and most populous city of France.";
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2048)]
+    public async Task APassageLongerThan512Tokens_IsReadToItsEnd(int? maxSequenceLength)
+    {
+        if (!await LocalReranker.IsModelDownloadedAsync(Model, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            Assert.Skip($"{Model} is not in the local cache; this test never downloads.");
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        await using var reranker = await LocalReranker.LoadAsync(
+            Model,
+            new RerankerOptions { DisableAutoDownload = true, MaxSequenceLength = maxSequenceLength },
+            cancellationToken: ct);
+
+        var filler = string.Concat(Enumerable.Repeat("The committee met on Tuesday and adjourned without a decision. ", 100));
+        var scores = await reranker.ScoreAsync("What is the capital of France?", [LongPassageWithTheAnswerLast(), filler], ct);
+
+        scores[0].Should().BeGreaterThan(scores[1] * 10f, "only the first passage holds the answer, past its 512th token");
+        reranker.GetModelInfo()!.MaxSequenceLength.Should().Be(maxSequenceLength ?? 8192);
+    }
+
+    [Fact]
+    public async Task APairLongerThanTheLimit_IsRefused_NotTruncated()
+    {
+        if (!await LocalReranker.IsModelDownloadedAsync(Model, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            Assert.Skip($"{Model} is not in the local cache; this test never downloads.");
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        await using var reranker = await LocalReranker.LoadAsync(
+            Model, new RerankerOptions { DisableAutoDownload = true, MaxSequenceLength = 1024 }, cancellationToken: ct);
+
+        var act = () => reranker.ScoreAsync("What is the capital of France?", ["Lyon is a city.", LongPassageWithTheAnswerLast()], ct);
+
+        await act.Should().ThrowAsync<LMSupply.Exceptions.ContextLengthExceededException>();
+    }
 }

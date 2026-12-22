@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using LMSupply.Download;
+using LMSupply.Llama.Gguf;
 using LMSupply.Llama.Server;
 using LMSupply.Reranker.Core;
 using LMSupply.Reranker.Models;
@@ -21,6 +22,7 @@ internal sealed class LlamaServerRerankerModel : IRerankerModel
     private readonly RestartingLease<ServerLease> _lease;
     private readonly RerankerOptions _options;
     private readonly string _modelPath;
+    private readonly int _maxSequenceLength;
     private bool _disposed;
 
     private LlamaServerRerankerModel(
@@ -28,12 +30,14 @@ internal sealed class LlamaServerRerankerModel : IRerankerModel
         string modelPath,
         ServerLease serverLease,
         Func<CancellationToken, Task<ServerLease>> relet,
-        RerankerOptions options)
+        RerankerOptions options,
+        int maxSequenceLength)
     {
         ModelId = modelId;
         _modelPath = modelPath;
         _lease = RestartingServerLease.Create(serverLease, relet, $"LlamaServerRerankerModel '{modelId}'");
         _options = options;
+        _maxSequenceLength = maxSequenceLength;
     }
 
     /// <summary>
@@ -69,15 +73,20 @@ internal sealed class LlamaServerRerankerModel : IRerankerModel
 
         // 2. Configure server for reranking mode (embedding + rank pooling). The pool reports Loading when it
         // starts a server.
-        var contextSize = options.MaxSequenceLength ?? 512;
+        // The length comes from the file when the options leave it unset, as for a GGUF embedder.
+        var metadata = await GgufMetadataReader.ReadAsync(modelPath, false, cancellationToken);
+        var maxSequenceLength = SequenceLengthFor(options.MaxSequenceLength, metadata?.ContextLength);
 
         var serverConfig = new LlamaServerConfig
         {
             ModelPath = modelPath,
             Port = 0, // Auto-assign
-            ContextSize = contextSize,
+            ContextSize = maxSequenceLength,
             GpuLayers = backend == LlamaServerBackend.Cpu ? 0 : -1,
-            BatchSize = 512,
+            // Rank pooling reads a query and its passage in one physical batch, so both batch sizes hold the whole
+            // context; with 512 a longer pair was refused whatever the context size.
+            BatchSize = maxSequenceLength,
+            UBatchSize = maxSequenceLength,
             Parallel = 1,
             Mode = ServerMode.Reranking, // Enables --embedding and --pooling rank
             Pooling = PoolingType.Rank,
@@ -98,8 +107,25 @@ internal sealed class LlamaServerRerankerModel : IRerankerModel
             modelPath,
             serverLease,
             ct => LlamaServerPool.Instance.LeaseAsync(serverPath, serverConfig, backend, null, ct),
-            options);
+            options,
+            maxSequenceLength);
     }
+
+    /// <summary>
+    /// The longest context taken from a file's trained length when the options set none: a longer one costs memory most
+    /// passages never use. Set <see cref="RerankerOptions.MaxSequenceLength"/> to go higher.
+    /// </summary>
+    internal const int MaxAutomaticContextLength = 8192;
+
+    /// <summary>The length of a file that does not say what it was trained to.</summary>
+    internal const int FallbackSequenceLength = 512;
+
+    /// <summary>
+    /// The sequence length a load serves: the caller's, else the file's trained length up to
+    /// <see cref="MaxAutomaticContextLength"/>, else <see cref="FallbackSequenceLength"/>.
+    /// </summary>
+    internal static int SequenceLengthFor(int? requested, int? trained) =>
+        requested ?? (trained is > 0 ? Math.Min(trained.Value, MaxAutomaticContextLength) : FallbackSequenceLength);
 
     /// <inheritdoc />
     public string ModelId { get; }
@@ -258,7 +284,7 @@ internal sealed class LlamaServerRerankerModel : IRerankerModel
         AliasName = "gguf",
         DisplayName = Path.GetFileNameWithoutExtension(_modelPath),
         Parameters = 0, // Unknown for GGUF
-        MaxSequenceLength = _options.MaxSequenceLength ?? 512,
+        MaxSequenceLength = _maxSequenceLength,
         SizeBytes = EstimatedMemoryBytes ?? 0,
         OnnxFile = "", // N/A for GGUF
         TokenizerFile = "", // N/A - llama-server handles tokenization

@@ -136,6 +136,11 @@ var results = await reranker.RerankAsync(
 );
 ```
 
+**Input length.** A GGUF model reads a query and one document together, up to the length its file was trained to, at most
+8,192 tokens unless `RerankerOptions.MaxSequenceLength` asks for more. A longer pair is refused with
+`ContextLengthExceededException`, not truncated as an ONNX model truncates it: one document over the limit fails the whole
+call. Memory grows with the length, so set a smaller `MaxSequenceLength` when your documents are short.
+
 ### Available GGUF Reranker Models
 
 | Model Repository | Context | Best For |
@@ -178,7 +183,7 @@ var options = new RerankerOptions
     // GPU/CPU execution provider
     Provider = ExecutionProvider.Auto,
 
-    // Maximum input sequence length
+    // Maximum tokens of a query and one document together. null = the model's own length
     MaxSequenceLength = 512,
 
     // Batch size for processing multiple documents
@@ -356,7 +361,7 @@ This auto-detection ensures compatibility with a wide range of cross-encoder mod
 For documents longer than the model's max sequence length:
 
 ```csharp
-// The model automatically truncates to MaxSequenceLength
+// An ONNX model truncates to MaxSequenceLength; a GGUF model throws ContextLengthExceededException
 // For long documents, consider chunking:
 
 string[] ChunkDocument(string document, int chunkSize = 500)
