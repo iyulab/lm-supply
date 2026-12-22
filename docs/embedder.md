@@ -368,6 +368,10 @@ var retrieval = model.RetrievalVectorSpaceRevision;
 string? earlyRetrieval = await LocalEmbedder.GetRetrievalVectorSpaceRevisionAsync("entry");
 ```
 
+**What to key a store on.** Use `EmbedderModelInfo.RepoId` and the revision, not `AliasName` or `ModelId`: an alias is this
+library's name for a model and a release can rename it, and a store keyed on it then looks empty although the model is the
+same.
+
 **Weights fingerprint.** The revision does not cover the weights: a model id names them. A model loaded from a path has only
 its file name, so another model of the same structure put at that path has the same revision. `GetWeightsFingerprintAsync`
 says which weights were loaded — the SHA-256 of the model file, or one value over an ONNX graph and every external-data
