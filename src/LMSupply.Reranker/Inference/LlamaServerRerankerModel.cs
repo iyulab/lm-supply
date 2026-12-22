@@ -159,11 +159,7 @@ internal sealed class LlamaServerRerankerModel : IRerankerModel
             return [];
         }
 
-        var results = await (await _lease.GetAsync(cancellationToken).ConfigureAwait(false)).Client.RerankAsync(
-            query,
-            docList,
-            topK ?? docList.Count,
-            cancellationToken);
+        var results = await RankAsync(query, docList, topK ?? docList.Count, cancellationToken);
 
         // Warn if all scores are near-zero — likely model incompatibility with --pooling rank
         // (e.g., generative rerankers like Qwen3-Reranker require prompt-based scoring, not rank pooling)
@@ -177,6 +173,16 @@ internal sealed class LlamaServerRerankerModel : IRerankerModel
         }
 
         return ToRankedResults(results, docList, topK);
+    }
+
+    /// <summary>The server's rows for the documents, each cut with the query to what the model reads.</summary>
+    private async Task<IReadOnlyList<RerankResult>> RankAsync(
+        string query, IReadOnlyList<string> documents, int topN, CancellationToken cancellationToken)
+    {
+        var client = (await _lease.GetAsync(cancellationToken).ConfigureAwait(false)).Client;
+        var fitter = new PairFitter(client.CountPlainTextTokensAsync, _maxSequenceLength);
+        var (fittedQuery, fittedDocuments) = await fitter.FitAsync(query, documents, cancellationToken);
+        return await client.RerankAsync(fittedQuery, fittedDocuments, topN, cancellationToken);
     }
 
     /// <summary>
@@ -232,11 +238,7 @@ internal sealed class LlamaServerRerankerModel : IRerankerModel
             return [];
         }
 
-        var results = await (await _lease.GetAsync(cancellationToken).ConfigureAwait(false)).Client.RerankAsync(
-            query,
-            docList,
-            docList.Count,
-            cancellationToken);
+        var results = await RankAsync(query, docList, docList.Count, cancellationToken);
 
         return ToScores(results, docList.Count);
     }

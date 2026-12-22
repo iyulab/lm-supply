@@ -84,6 +84,9 @@ internal sealed class TokenizeRequest
 
     /// <summary>Whether to add the model's special tokens (BOS); the server's default is not to.</summary>
     public bool? AddSpecial { get; init; }
+
+    /// <summary>Whether text that spells a special token becomes that token; the server's default is that it does.</summary>
+    public bool? ParseSpecial { get; init; }
 }
 
 internal sealed class TokenizeResponse

@@ -22,6 +22,13 @@ public sealed partial class LlamaServerClient
         => (await TokenizeCoreAsync(text, addSpecial, cancellationToken)).Count;
 
     /// <summary>
+    /// Counts the tokens of <paramref name="text"/> as the server's rerank endpoint does: text that spells a special token
+    /// (<c>&lt;/s&gt;</c>) is read as the characters it is written with, which are more tokens than one.
+    /// </summary>
+    internal Task<int> CountPlainTextTokensAsync(string text, CancellationToken cancellationToken) => GuardAsync(async () =>
+        (await PostTokenizeAsync(new TokenizeRequest { Content = text, ParseSpecial = false }, cancellationToken)).Count);
+
+    /// <summary>
     /// The token ids the model's tokenizer gives <paramref name="text"/>, using the server's <c>/tokenize</c>. Text that
     /// spells a special token of the model (such as <c>&lt;think&gt;</c>) becomes that token, as in a prompt. With
     /// <paramref name="addSpecial"/>, the tokens the model adds around a whole prompt (a BOS token, for models that use
@@ -29,9 +36,11 @@ public sealed partial class LlamaServerClient
     /// needs: the same text can be a different token with a leading space (<c>"B"</c> and <c>" B"</c>), and the ids differ
     /// between models.
     /// </summary>
-    private async Task<IReadOnlyList<int>> TokenizeCoreAsync(string text, bool addSpecial, CancellationToken cancellationToken)
+    private Task<IReadOnlyList<int>> TokenizeCoreAsync(string text, bool addSpecial, CancellationToken cancellationToken)
+        => PostTokenizeAsync(new TokenizeRequest { Content = text, AddSpecial = addSpecial ? true : null }, cancellationToken);
+
+    private async Task<IReadOnlyList<int>> PostTokenizeAsync(TokenizeRequest request, CancellationToken cancellationToken)
     {
-        var request = new TokenizeRequest { Content = text, AddSpecial = addSpecial ? true : null };
         var json = JsonSerializer.Serialize(request, JsonOptions.TypeInfoOf(request));
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
 

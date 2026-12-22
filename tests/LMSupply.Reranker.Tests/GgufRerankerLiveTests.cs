@@ -98,7 +98,7 @@ public sealed class GgufRerankerLiveTests
     }
 
     [Fact]
-    public async Task APairLongerThanTheLimit_IsRefused_NotTruncated()
+    public async Task ADocumentLongerThanTheLimit_IsCutAndTheOthersKeepTheirScores()
     {
         if (!await LocalReranker.IsModelDownloadedAsync(Model, cancellationToken: TestContext.Current.CancellationToken))
         {
@@ -107,10 +107,30 @@ public sealed class GgufRerankerLiveTests
 
         var ct = TestContext.Current.CancellationToken;
         await using var reranker = await LocalReranker.LoadAsync(
-            Model, new RerankerOptions { DisableAutoDownload = true, MaxSequenceLength = 1024 }, cancellationToken: ct);
+            Model, new RerankerOptions { DisableAutoDownload = true, MaxSequenceLength = 512 }, cancellationToken: ct);
+        const string Query = "What is the capital of France?";
+        const string Answer = "Paris is the capital and most populous city of France. ";
+        var filler = string.Concat(Enumerable.Repeat("The committee met on Tuesday and adjourned without a decision. ", 300));
 
-        var act = () => reranker.ScoreAsync("What is the capital of France?", ["Lyon is a city.", LongPassageWithTheAnswerLast()], ct);
+        var alone = await reranker.ScoreAsync(Query, ["Lyon is a city."], ct);
+        var scores = await reranker.ScoreAsync(
+            Query,
+            [
+                "Lyon is a city.",
+                Answer + filler,
+                filler + Answer,
+                Answer + string.Concat(Enumerable.Repeat("</s> ", 2000)), // read as the characters, three tokens or more each, not as one special token
+                Answer + string.Concat(Enumerable.Repeat("프랑스의 수도는 파리이다 😀 ", 500)),
+            ],
+            ct);
 
-        await act.Should().ThrowAsync<LMSupply.Exceptions.ContextLengthExceededException>();
+        scores[0].Should().BeApproximately(alone[0], 0.01f, "a long neighbour does not touch it");
+        scores[1].Should().BeGreaterThan(0.9f, "the answer is in the part that is read");
+        scores[2].Should().BeLessThan(0.05f, "the answer is past the cut");
+        scores[3].Should().BeGreaterThan(scores[2]);
+        scores[4].Should().BeGreaterThan(0.9f);
+
+        var longQuery = await reranker.ScoreAsync(Query + " " + filler, [Answer + filler, "Lyon is a city."], ct);
+        longQuery.Should().OnlyContain(s => s >= 0f && s <= 1f, "a query over the limit is cut too");
     }
 }
