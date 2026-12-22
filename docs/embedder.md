@@ -368,6 +368,21 @@ var retrieval = model.RetrievalVectorSpaceRevision;
 string? earlyRetrieval = await LocalEmbedder.GetRetrievalVectorSpaceRevisionAsync("entry");
 ```
 
+**Weights fingerprint.** The revision does not cover the weights: a model id names them. A model loaded from a path has only
+its file name, so another model of the same structure put at that path has the same revision. `GetWeightsFingerprintAsync`
+says which weights were loaded — the SHA-256 of the model file, or one value over an ONNX graph and every external-data
+file it names. The first call reads the files (about a second for 500 MB on a fast disk), except those the Hugging Face hub
+cache stores under their SHA-256; a file replaced since the load is refused with `InvalidOperationException`. Store it next
+to the revision when you load models from paths:
+
+```csharp
+await using var local = await LocalEmbedder.LoadAsync("/models/embedder/model.onnx");
+string? weights = await local.GetWeightsFingerprintAsync();
+```
+
+A re-export or another quantization of the same weights has another fingerprint, so a different value does not prove that the
+vectors differ.
+
 The execution provider and GPU are not part of the value (they change floating-point noise, not the
 space); for a GGUF model the llama-server binary version is not either. The value is a hash; the line
 it was computed from is traced at load as `[LocalEmbedder.vectorspace]` when two revisions need to be

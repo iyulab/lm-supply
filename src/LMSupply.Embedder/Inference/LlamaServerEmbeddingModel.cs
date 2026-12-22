@@ -15,6 +15,7 @@ internal sealed class LlamaServerEmbeddingModel : IEmbeddingModel
     // The server lease, replaced with a new server (same configuration) when the held one has exited.
     private readonly RestartingLease<ServerLease> _lease;
     private readonly EmbedderOptions _options;
+    private readonly WeightsFingerprint _weights;
     private readonly string _modelPath;
     private bool _disposed;
 
@@ -34,6 +35,7 @@ internal sealed class LlamaServerEmbeddingModel : IEmbeddingModel
         ModelId = modelId;
         VectorSpaceRevision = vectorSpace.Revision;
         RetrievalVectorSpaceRevision = vectorSpace.RetrievalRevision;
+        _weights = WeightsFingerprint.ForLoaded(modelPath);
         _modelPath = modelPath;
         _lease = RestartingServerLease.Create(serverLease, relet, $"LlamaServerEmbeddingModel '{modelId}'");
         Dimensions = dimensions;
@@ -210,6 +212,9 @@ internal sealed class LlamaServerEmbeddingModel : IEmbeddingModel
 
     /// <inheritdoc />
     public string RetrievalVectorSpaceRevision { get; }
+
+    /// <inheritdoc />
+    public Task<string?> GetWeightsFingerprintAsync(CancellationToken cancellationToken = default) => _weights.GetAsync(cancellationToken);
 
     /// <inheritdoc />
     public long? EstimatedMemoryBytes => CacheManager.TryGetContentLength(_modelPath, out var length) ? length * 2 : null;

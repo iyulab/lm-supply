@@ -20,6 +20,7 @@ internal sealed class EmbeddingModel : IEmbeddingModel
     private readonly EmbedderModelInfo? _modelInfo;
     private readonly string? _modelPath;
     private readonly VectorSpaceDescriptor? _vectorSpace;
+    private readonly WeightsFingerprint? _weights;
     private bool _disposed;
     private bool _warmedUp;
 
@@ -58,6 +59,10 @@ internal sealed class EmbeddingModel : IEmbeddingModel
     /// <inheritdoc />
     public string? RetrievalVectorSpaceRevision => _vectorSpace?.RetrievalRevision;
 
+    /// <inheritdoc />
+    public Task<string?> GetWeightsFingerprintAsync(CancellationToken cancellationToken = default) =>
+        _weights?.GetAsync(cancellationToken) ?? Task.FromResult<string?>(null);
+
     internal EmbeddingModel(
         string modelId,
         OnnxInferenceEngine engine,
@@ -76,6 +81,7 @@ internal sealed class EmbeddingModel : IEmbeddingModel
         _modelInfo = modelInfo;
         _modelPath = modelPath;
         _vectorSpace = vectorSpace;
+        _weights = modelPath is null ? null : WeightsFingerprint.ForLoaded(modelPath);
     }
 
     /// <summary>

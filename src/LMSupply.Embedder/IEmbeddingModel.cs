@@ -60,6 +60,22 @@ public interface IEmbeddingModel : IAsyncDisposable
     string? RetrievalVectorSpaceRevision => null;
 
     /// <summary>
+    /// A fingerprint of the weights this model was loaded from: the SHA-256 of the model file, or, when an ONNX graph
+    /// keeps weights in external-data files, one over the graph and every file it names. The revisions above do not cover
+    /// the weights, because a model id names them; a model loaded from a path has only a file name, and another model put
+    /// at that path gets the same revision. A store that keeps vectors of such a model stores this next to the revision.
+    /// </summary>
+    /// <remarks>
+    /// The first call reads the files (about a second for 500 MB on a fast disk), except those in the Hugging Face hub cache that
+    /// are stored under their SHA-256; later calls return the same value. A re-export or another quantization of the same
+    /// weights has another fingerprint: equal values mean the same files, different ones do not prove different vectors.
+    /// </remarks>
+    /// <returns>Lower-case hex, or <see langword="null"/> when the implementation does not compute one or the files that hold
+    /// the weights could not be determined at load.</returns>
+    /// <exception cref="InvalidOperationException">A file was replaced or changed after the model was loaded.</exception>
+    Task<string?> GetWeightsFingerprintAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+
+    /// <summary>
     /// Embeds the text exactly as given, with no prefix. For a model trained with prefixes (the E5 family, Nomic) this
     /// is not a vector the model was trained to produce: use it only when the text already carries the instruction the
     /// model expects (one the caller writes itself). <see cref="EmbedAsync(string, CancellationToken)"/>,

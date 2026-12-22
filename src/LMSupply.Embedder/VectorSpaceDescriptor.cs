@@ -19,7 +19,7 @@ namespace LMSupply.Embedder;
 /// Deliberately <b>not</b> part of it: the execution provider and GPU (they change floating-point
 /// noise, not the space), the llama-server binary version for a GGUF model (a binary update would
 /// otherwise ask every consumer to re-embed), and the model files' own content (the model id names
-/// them; a repository that rewrites its weights under the same id is outside what this library can see).
+/// them; for one loaded from a path, <see cref="IEmbeddingModel.GetWeightsFingerprintAsync"/> says which weights they are).
 /// </para>
 /// </remarks>
 /// <param name="Backend"><c>onnx</c> or <c>gguf</c>.</param>
