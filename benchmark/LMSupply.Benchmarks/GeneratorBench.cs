@@ -82,11 +82,7 @@ public static class GeneratorBench
             variants.AddRange([("auto", ""), ("baseline", "")]);
 
         var baseline = await BaselineAsync(model);
-        var promptSet = Enumerable.Range(0, prompts)
-            .Select(k => string.Format(CultureInfo.InvariantCulture, Tasks[k % Tasks.Length], Topics[k % Topics.Length]))
-            .ToArray();
-        if (promptSet.Distinct().Count() != promptSet.Length)
-            throw new ArgumentException($"--prompts {prompts} would repeat a prompt; at most {Topics.Length} are different.");
+        var promptSet = Prompts(prompts);
 
         var rows = new List<Row>();
         foreach (var (name, spec) in variants)
@@ -103,6 +99,17 @@ public static class GeneratorBench
             await File.WriteAllTextAsync(output, csv.ToString());
 
         return rows.All(r => r.Error is null) ? 0 : 1;
+    }
+
+    /// <summary>The first <paramref name="count"/> prompts, all different from one another.</summary>
+    internal static string[] Prompts(int count)
+    {
+        var set = Enumerable.Range(0, count)
+            .Select(k => string.Format(CultureInfo.InvariantCulture, Tasks[k % Tasks.Length], Topics[k % Topics.Length]))
+            .ToArray();
+        return set.Distinct().Count() == set.Length
+            ? set
+            : throw new ArgumentException($"--prompts {count} would repeat a prompt; at most {Topics.Length} are different.");
     }
 
     private static async Task<LlamaOptions> BaselineAsync(string model)
@@ -199,7 +206,7 @@ public static class GeneratorBench
         }
     }
 
-    private static HashSet<int> ServerIds()
+    internal static HashSet<int> ServerIds()
         => Process.GetProcesses()
             .Where(p => { try { return p.ProcessName.StartsWith("llama-server", StringComparison.Ordinal); } catch { return false; } })
             .Select(p => p.Id)
@@ -210,7 +217,7 @@ public static class GeneratorBench
         try { return Process.GetProcessById(id); } catch { return null; }
     }
 
-    private static double? Median(List<double> values)
+    internal static double? Median(List<double> values)
     {
         if (values.Count == 0) return null;
         values.Sort();

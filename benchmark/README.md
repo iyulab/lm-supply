@@ -57,6 +57,21 @@ dotnet run -c Release -- generator --model path/to/model.gguf \
   touches (compare variants over the same prompts and token limit), and on GPUs with their own memory does
   not count what the GPU holds.
 
+### Generator against llama-server by hand (`generator-direct`)
+
+Compares `LocalGenerator` with the same GGUF file on a llama-server started by hand (the binary LMSupply itself runs) and called
+with a plain `HttpClient`. Both servers are up at once, so the GPU must hold the model twice; the prompts go to each by turns.
+
+```bash
+dotnet run -c Release -- generator-direct --model path/to/model.gguf --prompts 24 --max-tokens 128 --out results.csv
+```
+
+- `lmsupply`: through the library, with its default sampling values and temperature 0.
+- `direct-same-sampling`: by hand, with those same sampling values. The difference to `lmsupply` is the launch settings and the client.
+- `direct`: by hand, with only the temperature set.
+- Columns: the time to the first token and the tokens per second as the caller sees them, llama-server's own figures, and the
+  time spent outside the server.
+
 ### Transcriber accuracy (`transcriber-wer`)
 
 Transcribes recordings with a known transcript through `LocalTranscriber`, so the error rate is that of the file a load

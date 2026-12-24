@@ -1214,6 +1214,27 @@ if (info.GpuLayers.HasValue)
 }
 ```
 
+### Speed compared with llama-server started by hand
+
+The same file on the same llama-server binary: through `LocalGenerator`, and on a server started with only the model, the
+context and `-ngl 99`, called over HTTP. Medians of 24 prompts, 128 tokens each, temperature 0, by turns (RTX 4060 Laptop
+8 GB, Windows, llama-server b13368, 2026-12-24).
+
+| Model | Path | First token | Tokens per second |
+|---|---|---|---|
+| Qwen3.5 4B `Q4_K_M` | `LocalGenerator` | 84 ms | 60.9 |
+| | by hand, the same sampling values | 77 ms | 62.1 |
+| | by hand, only the temperature set | 70 ms | 67.4 |
+| Index-Translate 2B `Q4_K_M` | `LocalGenerator` | 56 ms | 112.3 |
+| | by hand, the same sampling values | 39 ms | 117.4 |
+| | by hand, only the temperature set | 38 ms | 138.1 |
+
+- With the same sampling values `LocalGenerator` is 2 to 4% slower per token and 7 to 17 ms later with the first one.
+- The larger part of the difference is the default `RepetitionPenalty = 1.1`, which llama-server applies to the whole
+  vocabulary for every token; its own default is off. Set `RepetitionPenalty = 1.0f` when the model does not need it.
+
+To measure your own model: `generator-direct` in [`benchmark/`](../benchmark/README.md).
+
 ### GGUF vs ONNX
 
 | Feature | GGUF (llama-server) | ONNX (GenAI) |

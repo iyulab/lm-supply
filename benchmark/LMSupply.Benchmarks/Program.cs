@@ -13,6 +13,10 @@ public static class Program
         if (args.Length > 0 && args[0] == "generator")
             return GeneratorBench.RunAsync(args[1..]).GetAwaiter().GetResult();
 
+        // `generator-direct` compares LocalGenerator with a llama-server started by hand (see GeneratorDirectBench).
+        if (args.Length > 0 && args[0] == "generator-direct")
+            return GeneratorDirectBench.RunAsync(args[1..]).GetAwaiter().GetResult();
+
         // `transcriber-wer` transcribes recordings with a known transcript (see TranscriberWerBench).
         if (args.Length > 0 && args[0] == "transcriber-wer")
             return TranscriberWerBench.RunAsync(args[1..]).GetAwaiter().GetResult();
