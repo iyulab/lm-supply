@@ -124,6 +124,10 @@ internal sealed partial class LlamaServerGeneratorModel
                 EstimatedRamBytes: estimate.EstimatedRamBytes));
     }
 
+    /// <summary>The projector file this load gives the server: the caller's own path, else the one found for <see cref="GeneratorOptions.ImageInput"/>.</summary>
+    internal static string? ImageProjectorPath(GeneratorOptions options)
+        => options.LlamaOptions?.MultimodalProjector is { Length: > 0 } path ? path : options.ResolvedImageProjector;
+
     /// <summary>
     /// The configuration a server for this load starts with. Rejects a draft-model speculative decoding without a draft
     /// model, and YaRN scaling without the original training context.
@@ -194,7 +198,7 @@ internal sealed partial class LlamaServerGeneratorModel
             YarnBetaFast         = llamaOpts.YarnBetaFast,
             YarnBetaSlow         = llamaOpts.YarnBetaSlow,
             // Phase 3: Multimodal support
-            MultimodalProjector = llamaOpts.MultimodalProjector,
+            MultimodalProjector = ImageProjectorPath(options),
             // Phase 3: LoRA support
             LoraPath = llamaOpts.LoraPath,
             LoraScale = llamaOpts.LoraScale,
@@ -323,7 +327,7 @@ internal sealed partial class LlamaServerGeneratorModel
     internal static string LaunchIdentity(LlamaServerConfig config, bool callerChoseLlamaOptions)
         => callerChoseLlamaOptions
             ? LlamaServerProcess.LaunchIdentityOf(config)
-            : "auto " + LlamaServerProcess.LaunchIdentityOf(config, only: ["--parallel", "--cache-ram"]);
+            : "auto " + LlamaServerProcess.LaunchIdentityOf(config, only: ["--parallel", "--cache-ram", "--mmproj"]);
 
     internal static string? ResolveKvCacheType(
         KvCacheQuantizationType type,

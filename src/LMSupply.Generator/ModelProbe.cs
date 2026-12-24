@@ -55,7 +55,9 @@ public sealed record ModelProbe
     /// Whether the model runs on this machine, judged with the rule automatic selection and the loader share
     /// (<see cref="GgufModelRegistry.Evaluate(GgufModelInfo, ExecutionProvider, int?)"/>): the catalog's own file for a catalog entry, the
     /// file the load would pick for another repository. Null for an ONNX model — its load does not use that rule, and a verdict from
-    /// a different rule is not offered as the same one.
+    /// a different rule is not offered as the same one. When no file of a repository fits this machine, the smallest one is
+    /// judged: <see cref="ModelProbe.DownloadBytes"/> is its size, <see cref="ModelSelectionCandidate.TotalBytes"/> what it
+    /// needs, and neither <see cref="ModelSelectionCandidate.Fits"/> nor <see cref="ModelSelectionCandidate.FitsInSystemRam"/> holds.
     /// </summary>
     public ModelSelectionCandidate? Judgement { get; init; }
 

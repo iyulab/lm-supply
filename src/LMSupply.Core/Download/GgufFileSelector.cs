@@ -74,11 +74,11 @@ public record AvailableMemory(long VramBytes, long RamBytes, int ContextLength =
     /// <summary>
     /// Returns true if the model + KV cache fits in total available memory (GPU + RAM).
     /// </summary>
-    public bool FitsInMemory(long fileSizeBytes)
-    {
-        var total = (long)(fileSizeBytes * RuntimeOverheadFactor) + EstimateKvCacheBytes(fileSizeBytes, ContextLength);
-        return total <= TotalUsableBytes;
-    }
+    public bool FitsInMemory(long fileSizeBytes) => RequiredBytes(fileSizeBytes) <= TotalUsableBytes;
+
+    /// <summary>What <see cref="FitsInMemory(long)"/> compares: the file with its runtime overhead, and the KV cache.</summary>
+    internal long RequiredBytes(long fileSizeBytes)
+        => (long)(fileSizeBytes * RuntimeOverheadFactor) + EstimateKvCacheBytes(fileSizeBytes, ContextLength);
 }
 
 /// <summary>
@@ -111,7 +111,7 @@ public static class GgufFileSelector
     /// </param>
     /// <returns>The best fitting file group.</returns>
     /// <exception cref="ArgumentException">Thrown when groups is empty.</exception>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="Exceptions.ModelTooLargeException">
     /// Thrown when no file fits in available memory, with details about required vs available memory.
     /// </exception>
     public static GgufFileGroup Select(
@@ -149,11 +149,14 @@ public static class GgufFileSelector
 
             var smallest = list.MinBy(g => g.TotalSizeBytes)!;
             var availableGB = memory.TotalUsableBytes / (1024.0 * 1024 * 1024);
-            throw new InvalidOperationException(
+            throw new Exceptions.ModelTooLargeException(
                 $"No GGUF file fits in available memory. " +
                 $"Smallest option is {smallest.TotalSizeGB:F1}GB ({smallest.PrimaryFileName}), " +
                 $"but only {availableGB:F1}GB is available. " +
-                "Consider using a smaller model or freeing system memory.");
+                "Consider using a smaller model or freeing system memory.",
+                smallest.PrimaryFileName,
+                memory.RequiredBytes(smallest.TotalSizeBytes),
+                memory.TotalUsableBytes);
         }
 
         // If user specified a preferred quantization and it fits, use it

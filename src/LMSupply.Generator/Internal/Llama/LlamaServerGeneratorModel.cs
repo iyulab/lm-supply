@@ -18,6 +18,7 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
     // The server lease, replaced with a new server (same configuration) when the held one has exited.
     private readonly RestartingLease<ServerLease> _lease;
     private readonly IChatFormatter _chatFormatter;
+    private readonly bool _readsImages;
     private readonly GeneratorOptions _options;
     private readonly string _modelPath;
     private readonly SemaphoreSlim _concurrencyLimiter;
@@ -50,6 +51,7 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
         _lease = RestartingServerLease.Create(serverLease, leaseServer, $"LlamaServerGeneratorModel '{identity.ModelId}'");
         _chatFormatter = chatFormatter;
         _options = options;
+        _readsImages = ImageProjectorPath(options) is not null;
         MaxContextLength = effectiveContextLength;
         _requestedContextLength = requestedContextLength;
         _effectiveContextLength = effectiveContextLength;
@@ -146,6 +148,10 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
         var loadGpu = backend != LlamaServerBackend.Cpu && sharedContext is null
             ? GpuDetector.WithCurrentFreeMemory(Hardware.HardwareProfile.Current.GpuInfo)
             : Hardware.HardwareProfile.Current.GpuInfo;
+
+        // The image projector goes to the GPU beside the model, so the model is sized for what is left.
+        if (ImageProjectorPath(options) is { } projector && File.Exists(projector) && loadGpu.FreeMemoryBytes is { } freeMemory)
+            loadGpu = loadGpu with { FreeMemoryBytes = Math.Max(0, freeMemory - CacheManager.GetContentLength(projector)) };
 
         // What the load settles before the server starts, one step at a time: the GPU layers, then the context the
         // GPU can hold (falling back to CPU where Auto would get no usable one), then the context RAM can hold.
@@ -950,7 +956,7 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
         CancellationToken cancellationToken)
     {
         var client = await ClientAsync(cancellationToken);
-        if (await client.CountChatPromptTokensAsync(ConvertMessages(prepared), CreateChatOptions(options), cancellationToken)
+        if (await client.CountChatPromptTokensAsync(ConvertMessages(prepared, withImages: false), CreateChatOptions(options), cancellationToken)
             is { } rendered)
         {
             return rendered;

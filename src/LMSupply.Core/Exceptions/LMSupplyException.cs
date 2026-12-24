@@ -607,3 +607,56 @@ public class NativeLibraryConflictException : LMSupplyException
         LoadedPath = loadedPath;
     }
 }
+
+/// <summary>
+/// Exception thrown when no file of a model fits this machine's memory. <see cref="RequiredBytes"/> is what the smallest
+/// one needs and <see cref="AvailableBytes"/> what there is; <see cref="FileName"/> names that file.
+/// </summary>
+public class ModelTooLargeException : ModelLoadException
+{
+    /// <summary>The smallest file of the model.</summary>
+    public string FileName { get; }
+
+    /// <summary>The memory, in bytes, loading <see cref="FileName"/> needs.</summary>
+    public long RequiredBytes { get; }
+
+    /// <summary>The memory, in bytes, a model may use on this machine.</summary>
+    public long AvailableBytes { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ModelTooLargeException"/> class.
+    /// </summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="fileName">The smallest file of the model.</param>
+    /// <param name="requiredBytes">The memory that file needs.</param>
+    /// <param name="availableBytes">The memory a model may use.</param>
+    /// <param name="modelId">The model, when known.</param>
+    public ModelTooLargeException(string message, string fileName, long requiredBytes, long availableBytes, string? modelId = null)
+        : base(message, modelId)
+    {
+        FileName = fileName;
+        RequiredBytes = requiredBytes;
+        AvailableBytes = availableBytes;
+    }
+}
+
+/// <summary>
+/// Exception thrown when a message carries an image and the loaded model cannot read one: a GGUF model loaded without its
+/// image projector, or an ONNX generator model. The request is not sent, so the model never answers as if there had been
+/// no image.
+/// </summary>
+public class ImageInputNotSupportedException : InferenceException
+{
+    /// <summary>The model the image was sent to.</summary>
+    public string? ModelId { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ImageInputNotSupportedException"/> class.
+    /// </summary>
+    /// <param name="message">The message that describes the failure.</param>
+    /// <param name="modelId">The model, when known.</param>
+    public ImageInputNotSupportedException(string message, string? modelId = null) : base(message)
+    {
+        ModelId = modelId;
+    }
+}

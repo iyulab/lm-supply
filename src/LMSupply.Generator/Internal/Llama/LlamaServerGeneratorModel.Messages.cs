@@ -7,7 +7,12 @@ namespace LMSupply.Generator.Internal.Llama;
 
 internal sealed partial class LlamaServerGeneratorModel
 {
-    private static IEnumerable<ChatCompletionMessage> ConvertMessages(IEnumerable<ChatMessage> messages)
+    /// <param name="messages">The messages to send.</param>
+    /// <param name="withImages">
+    /// False to leave images out, for counting: the server renders an image as a marker, whose tokens are not the image's,
+    /// and would fetch a remote one to do it.
+    /// </param>
+    internal static IEnumerable<ChatCompletionMessage> ConvertMessages(IEnumerable<ChatMessage> messages, bool withImages = true)
     {
         return messages.Select(m => new ChatCompletionMessage
         {
@@ -20,6 +25,7 @@ internal sealed partial class LlamaServerGeneratorModel
                 _ => "user"
             },
             Content = m.Content,
+            Parts = withImages && m.IsMultimodal ? [.. m.ContentParts!.Select(ToServerPart)] : null,
             ToolCallId = m.ToolCallId,
             ToolCalls = m.ToolCalls?.Select(tc => new ToolCallMessage
             {
@@ -33,6 +39,13 @@ internal sealed partial class LlamaServerGeneratorModel
             }).ToList()
         });
     }
+
+    private static ChatCompletionContentPart ToServerPart(ContentPart part) => part switch
+    {
+        TextContentPart text => ChatCompletionContentPart.OfText(text.Text),
+        ImageContentPart image => ChatCompletionContentPart.OfImage(image.Url),
+        _ => throw new NotSupportedException($"A message part of type '{part.Type}' cannot be sent to a GGUF model."),
+    };
 
     private ChatCompletionOptions CreateChatOptions(GenerationOptions options)
     {
@@ -276,7 +289,9 @@ internal sealed partial class LlamaServerGeneratorModel
     /// <summary>
     /// Returns a (possibly trimmed) copy of <paramref name="messages"/> whose augmented prompt
     /// fits within the input token budget: MaxContextLength minus reserved output tokens.
-    /// Skips trimming when MaxContextLength is unknown (0).
+    /// Skips trimming when MaxContextLength is unknown (0). Every chat request passes here, so an image the model cannot
+    /// read is refused here too; the tokens of an image it can read are not counted (the server knows them, and answers
+    /// <see cref="ContextLengthExceededException"/> when they do not fit).
     /// Throws <see cref="ContextLengthExceededException"/> if the current turn alone exceeds the budget.
     /// </summary>
     private async Task<List<ChatMessage>> TrimToFitContextAsync(
@@ -284,15 +299,17 @@ internal sealed partial class LlamaServerGeneratorModel
         GenerationOptions options,
         CancellationToken cancellationToken)
     {
+        var list = messages.ToList();
+        if (!_readsImages)
+            ImageInput.ThrowIfAnyImage(list, ModelId, ImageInput.NoProjector);
+
         if (MaxContextLength <= 0)
-            return messages.ToList();
+            return list;
 
         var outputReserved = options.ResolveMaxOutputTokens();
         var inputBudget = MaxContextLength - outputReserved;
         if (inputBudget <= 0)
-            return messages.ToList();
-
-        var list = messages.ToList();
+            return list;
 
         while (true)
         {

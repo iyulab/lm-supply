@@ -64,6 +64,21 @@ public sealed class LocalGeneratorDescribeTests : IDisposable
     }
 
     [Fact]
+    public async Task ARepositoryTooLargeForThisMachine_IsJudgedByItsSmallestFile()
+    {
+        const long tb = 1_000 * GB;
+        var hub = new FakeHub().Repo("example-org/Huge-GGUF", ("Huge-Q8_0.gguf", 900 * tb), ("Huge-Q4_K_M.gguf", 500 * tb));
+
+        var probe = await Describe("example-org/Huge-GGUF", hub);
+
+        probe.Status.Should().Be(ModelProbeStatus.Found, "the model exists and has files; whether it runs here is the judgement");
+        probe.DownloadBytes.Should().Be(500 * tb);
+        probe.Judgement!.TotalBytes.Should().BeGreaterThanOrEqualTo(500 * tb, "it says how much memory is missing");
+        probe.Judgement.Fits.Should().BeFalse();
+        probe.Judgement.FitsInSystemRam.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ARepositoryThatDoesNotExist_IsNotFound()
     {
         var probe = await Describe("nobody/no-such-model-zz", new FakeHub());

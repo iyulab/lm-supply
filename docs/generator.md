@@ -348,7 +348,7 @@ static string GetWeather(string city) => $"sunny in {city}";
 | Standard | In the library |
 |---|---|
 | `ChatOptions.Instructions` | a leading system message |
-| Message roles; `TextContent`; `DataContent` / `UriContent` with an `image/*` type | the same roles; text; image parts (a vision model) |
+| Message roles; `TextContent`; `DataContent` / `UriContent` with an `image/*` type | the same roles; text; image parts (a model loaded with `ImageInput`) |
 | `FunctionCallContent` / `FunctionResultContent` | an assistant message's tool calls / a tool message; a structured result is flattened to text, with a note naming what was left out |
 | `MaxOutputTokens` | `MaxNewTokens` |
 | `Temperature`, `TopP`, `TopK`, `FrequencyPenalty`, `PresencePenalty`, `Seed`, `StopSequences` | their namesakes |
@@ -898,7 +898,31 @@ await foreach (var token in model.GenerateChatAsync(messages))
 
 ### Multimodal Content (Vision Models)
 
-`ChatMessage` supports multimodal content via `ContentPart` for vision-capable models like Gemma 4 multimodal:
+A GGUF vision model reads images through a second file, its image projector (`mmproj`). `ImageInput` downloads the one in
+the model's repository and gives it to llama-server:
+
+```csharp
+using LMSupply.Generator;
+using LMSupply.Generator.Models;
+
+await using var model = await LocalGenerator.LoadAsync(
+    "PaddlePaddle/PaddleOCR-VL-1.8-GGUF",
+    new GeneratorOptions { ImageInput = true });
+
+var page = Convert.ToBase64String(await File.ReadAllBytesAsync("page.png"));
+var text = await model.GenerateChatCompleteAsync(
+    [ChatMessage.UserWithImage("OCR:", $"data:image/png;base64,{page}")]);
+```
+
+- Of several projectors, the 16-bit one is taken, else the 8-bit one, else the smallest; `ImageProjectorFile` names one.
+  For a local `.gguf` file, the projector beside it is used. `LlamaOptions.MultimodalProjector` gives a path instead.
+- `GetDownloadSizeBytesAsync`, `IsModelDownloadedAsync` and `DescribeAsync` count the projector when `ImageInput` is set.
+- A repository without a projector throws `ModelNotFoundException` at load. A model loaded without one, or an ONNX model,
+  refuses a message with an image: `ImageInputNotSupportedException`, before anything is generated.
+- An image's tokens are not counted before the request. One that does not fit the context throws
+  `ContextLengthExceededException`, as a long text does; older turns are not dropped to make room for it.
+
+Messages are built from parts:
 
 ```csharp
 using LMSupply.Generator.Models;
@@ -921,7 +945,7 @@ var multiPart = ChatMessage.UserWithContent(new ContentPart[]
 if (msg.IsMultimodal) { /* contains at least one image */ }
 ```
 
-**Backward compatibility**: `ChatMessage.User("hi")` works unchanged. `ContentParts` is null for text-only messages, and the `Content` field always holds a text fallback so non-vision formatters keep working.
+**Backward compatibility**: `ChatMessage.User("hi")` works unchanged. `ContentParts` is null for text-only messages, and the `Content` field holds the text alone.
 
 ### Tool Calling with GGUF
 

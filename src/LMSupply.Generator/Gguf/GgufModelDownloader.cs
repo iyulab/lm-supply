@@ -168,8 +168,13 @@ public sealed class GgufModelDownloader : IDisposable
     /// </summary>
     /// <exception cref="ModelNotFoundException">No GGUF in the repository, or (local files only) nothing listed or cached.</exception>
     /// <exception cref="ModelDownloadException">The listing gives no length for the picked file.</exception>
+    /// <exception cref="ModelTooLargeException">No file of the repository fits this machine's memory.</exception>
     internal async Task<DownloadPlan> PlanAsync(string repoId, CancellationToken cancellationToken = default)
         => await PlanFilesAsync(repoId, [await ResolveFileAsync(repoId, null, null, cancellationToken)], cancellationToken);
+
+    /// <summary>The plan of one named file of a repository.</summary>
+    internal Task<DownloadPlan> PlanFileAsync(string repoId, string fileName, CancellationToken cancellationToken)
+        => PlanFilesAsync(repoId, [fileName], cancellationToken);
 
     /// <summary>
     /// The files <see cref="DownloadFromRegistryAsync"/> would fetch for this registry model on this host (every shard
@@ -186,6 +191,47 @@ public sealed class GgufModelDownloader : IDisposable
             modelInfo.RepoId,
             await ResolveRegistryFilesAsync(modelInfo, provider, preferredQuantization: null, contextLength, cancellationToken),
             cancellationToken);
+
+    /// <summary>
+    /// Downloads the image projector of a repository: <paramref name="fileName"/>, else the one
+    /// <see cref="Internal.ImageInput.ChooseProjector"/> picks — among the cached ones when any is cached, as for the model.
+    /// </summary>
+    /// <exception cref="ModelNotFoundException">The repository has none, or (local files only) none is cached.</exception>
+    internal async Task<string> DownloadProjectorAsync(
+        string repoId, string? fileName, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
+        => await DownloadAsync(repoId, await ResolveProjectorAsync(repoId, fileName, cancellationToken), preferredQuantization: null, progress, cancellationToken);
+
+    /// <summary><paramref name="plan"/> with the projector <see cref="DownloadProjectorAsync"/> would fetch; the model's files come first.</summary>
+    internal async Task<DownloadPlan> PlanWithProjectorAsync(DownloadPlan plan, string? fileName, CancellationToken cancellationToken)
+    {
+        var projector = await ResolveProjectorAsync(plan.RepoId, fileName, cancellationToken);
+        var projectorPlan = await PlanFilesAsync(plan.RepoId, [projector], cancellationToken);
+        return new DownloadPlan { RepoId = plan.RepoId, Revision = plan.Revision, Files = [.. plan.Files, .. projectorPlan.Files] };
+    }
+
+    /// <summary>Whether the projector a load would use is cached.</summary>
+    internal bool IsProjectorCached(string repoId, string? fileName)
+        => (fileName ?? CachedProjector(repoId)) is { } name && IsCachedFile(repoId, name);
+
+    private string? CachedProjector(string repoId) => Internal.ImageInput.ChooseProjector(
+        EnumerateCachedGgufFiles(repoId).Select(p => (Path.GetFileName(p), CacheManager.GetContentLength(p))));
+
+    private async Task<string> ResolveProjectorAsync(string repoId, string? fileName, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrEmpty(fileName))
+            return fileName;
+
+        if (CachedProjector(repoId) is { } cached)
+            return cached;
+
+        if (_localFilesOnly)
+            throw NotCached(repoId, "mmproj-*.gguf");
+
+        var files = await ListRepositoryFilesAsync(repoId, cancellationToken);
+        return Internal.ImageInput.ChooseProjector(files.Where(f => f.IsFile).Select(f => (Path.GetFileName(f.Path), f.Size)))
+            ?? throw new NoLoadableFilesException(
+                $"Repository '{repoId}' has no image projector (mmproj-*.gguf), so the model cannot be loaded for image input.", repoId);
+    }
 
     private async Task<DownloadPlan> PlanFilesAsync(
         string repoId, IReadOnlyList<string> files, CancellationToken cancellationToken)
@@ -810,8 +856,14 @@ public sealed class GgufModelDownloader : IDisposable
         var memory = BuildSelectionBudget(
             cpuBackend, gpu, profile.SystemMemoryBytes,
             GgufModelRegistry.DefaultBudgetContextLength, out var vramOnly);
-        var selected = GgufFileSelector.Select(groups, memory, preferredQuantization, vramOnly);
-        return selected.PrimaryFileName;
+        try
+        {
+            return GgufFileSelector.Select(groups, memory, preferredQuantization, vramOnly).PrimaryFileName;
+        }
+        catch (ModelTooLargeException ex)
+        {
+            throw new ModelTooLargeException($"'{repoId}': {ex.Message}", ex.FileName, ex.RequiredBytes, ex.AvailableBytes, repoId);
+        }
     }
 
     /// <summary>

@@ -207,8 +207,8 @@ public sealed class LlamaOptions
 
     /// <summary>
     /// Gets or sets the path to a multimodal projector file (mmproj).
-    /// Required for vision models like LLaVA, Qwen-VL, InternVL, etc.
-    /// The projector bridges visual features with the language model.
+    /// A vision model (LLaVA, Qwen-VL, InternVL and others) reads images only with one: it bridges visual features with the
+    /// language model. <see cref="GeneratorOptions.ImageInput"/> downloads the one of the model's repository instead.
     /// </summary>
     public string? MultimodalProjector { get; set; }
 

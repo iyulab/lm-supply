@@ -12,8 +12,21 @@ public sealed class ChatCompletionMessage
     [JsonPropertyName("role")]
     public required string Role { get; init; }
 
-    [JsonPropertyName("content")]
+    [JsonIgnore]
     public string? Content { get; init; }
+
+    /// <summary>
+    /// The message as text and images in order, for a model with an image projector; sent instead of <see cref="Content"/>
+    /// when set.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<ChatCompletionContentPart>? Parts { get; init; }
+
+    // "content" is a string, or an array of typed parts when the message has an image.
+    [JsonInclude, JsonPropertyName("content")]
+    internal JsonNode? WireContent => Parts is null
+        ? Content is null ? null : JsonValue.Create(Content)
+        : new JsonArray([.. Parts.Select(part => part.ToJson())]);
 
     [JsonPropertyName("tool_calls")]
     public List<ToolCallMessage>? ToolCalls { get; init; }
@@ -25,6 +38,26 @@ public sealed class ChatCompletionMessage
     public static ChatCompletionMessage User(string content) => new() { Role = "user", Content = content };
     public static ChatCompletionMessage Assistant(string content) => new() { Role = "assistant", Content = content };
     public static ChatCompletionMessage Tool(string toolCallId, string content) => new() { Role = "tool", Content = content, ToolCallId = toolCallId };
+}
+
+/// <summary>A piece of a chat message: a text, or an image given by URL (an <c>http(s)</c> address or a base64 data URI).</summary>
+public sealed record ChatCompletionContentPart
+{
+    /// <summary>The text; null for an image.</summary>
+    public string? Text { get; private init; }
+
+    /// <summary>The image's URL; null for a text.</summary>
+    public string? ImageUrl { get; private init; }
+
+    /// <summary>A text piece.</summary>
+    public static ChatCompletionContentPart OfText(string text) => new() { Text = text };
+
+    /// <summary>An image piece.</summary>
+    public static ChatCompletionContentPart OfImage(string url) => new() { ImageUrl = url };
+
+    internal JsonNode ToJson() => ImageUrl is { } url
+        ? new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = url } }
+        : new JsonObject { ["type"] = "text", ["text"] = Text };
 }
 
 /// <summary>

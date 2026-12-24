@@ -224,7 +224,7 @@ public class GgufFileSelectorTests
 
         var act = () => GgufFileSelector.Select(groups, LowHardware);
 
-        act.Should().Throw<InvalidOperationException>()
+        act.Should().Throw<LMSupply.Exceptions.ModelTooLargeException>()
            .WithMessage("*available*");
     }
 

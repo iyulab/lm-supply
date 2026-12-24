@@ -181,11 +181,13 @@ internal class SingleFileGgufDownloader : IDisposable
     /// <summary>
     /// A multimodal projector (<c>mmproj-*.gguf</c>) sits beside the model in repositories of multimodal models. It is not the
     /// model, and it is often the largest file of a small model, so a choice by size would take it. Some publishers put the
-    /// model's name first (<c>Model-2B.mmproj-Q8_0.gguf</c>), where a choice by quantization would take it too.
+    /// model's name first (<c>Model-2B.mmproj-Q8_0.gguf</c>, <c>Model-GGUF-mmproj.gguf</c>), where a choice by quantization
+    /// would take it too.
     /// </summary>
     internal static bool IsProjectorSidecar(string path) =>
         Path.GetFileName(path) is var name &&
-        (name.StartsWith("mmproj", StringComparison.OrdinalIgnoreCase) || name.Contains(".mmproj", StringComparison.OrdinalIgnoreCase));
+        (name.StartsWith("mmproj", StringComparison.OrdinalIgnoreCase) || name.Contains(".mmproj", StringComparison.OrdinalIgnoreCase)
+         || name.EndsWith("-mmproj.gguf", StringComparison.OrdinalIgnoreCase));
 
     internal static List<RepoFile> GgufFilesOf(IReadOnlyList<RepoFile> files, string repoId)
     {
@@ -218,7 +220,7 @@ internal class SingleFileGgufDownloader : IDisposable
                 return files.First(f =>
                     Path.GetFileName(f.Path).Equals(selected.PrimaryFileName, StringComparison.OrdinalIgnoreCase));
             }
-            catch (InvalidOperationException)
+            catch (Exceptions.ModelTooLargeException)
             {
                 // Nothing fits memory: fall back to smallest non-split file
                 var smallestGroup = nonSplitGroups.MinBy(g => g.TotalSizeBytes)!;

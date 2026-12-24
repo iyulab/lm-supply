@@ -21,6 +21,7 @@ internal static class GeneratorModelLoader
     {
         // Detect model format from model ID
         var format = ModelFormatDetector.Detect(modelId);
+        ThrowIfOnnxImageInput(format, modelId, options);
 
         // Route to appropriate loader based on format
         return format switch
@@ -44,6 +45,7 @@ internal static class GeneratorModelLoader
         CancellationToken cancellationToken)
     {
         var format = ModelFormatDetector.Detect(modelId);
+        ThrowIfOnnxImageInput(format, modelId, options);
         return format switch
         {
             ModelFormat.Gguf => (await ResolveGgufAsync(modelId, options, progress, cancellationToken)).ModelPath,
@@ -65,6 +67,7 @@ internal static class GeneratorModelLoader
     {
         var cacheDir = options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory();
         var format = ModelFormatDetector.Detect(modelId);
+        ThrowIfOnnxImageInput(format, modelId, options);
         switch (format)
         {
             case ModelFormat.Onnx:
@@ -79,14 +82,15 @@ internal static class GeneratorModelLoader
             {
                 using var downloader = new GgufModelDownloader(cacheDir, hfToken: null, localFilesOnly: options.DisableAutoDownload, handler);
                 var registryInfo = GgufModelRegistry.Resolve(modelId, options.SelectionProvider, options.MaxContextLength, options.AutoSelectionGoal);
-                if (registryInfo is not null)
-                {
-                    return await downloader.PlanFromRegistryAsync(
-                        registryInfo, options.SelectionProvider, options.MaxContextLength, cancellationToken);
-                }
+                if (registryInfo is null)
+                    ThrowIfUnregisteredGgufAlias(modelId);
 
-                ThrowIfUnregisteredGgufAlias(modelId);
-                return await downloader.PlanAsync(modelId, cancellationToken);
+                var plan = registryInfo is not null
+                    ? await downloader.PlanFromRegistryAsync(registryInfo, options.SelectionProvider, options.MaxContextLength, cancellationToken)
+                    : await downloader.PlanAsync(modelId, cancellationToken);
+                return options.FindsImageProjector
+                    ? await downloader.PlanWithProjectorAsync(plan, options.ImageProjectorFile, cancellationToken)
+                    : plan;
             }
             default:
                 throw new NotSupportedException($"Unsupported model format: {format}");
@@ -230,6 +234,7 @@ internal static class GeneratorModelLoader
                 contextLength: options.MaxContextLength,
                 cancellationToken: cancellationToken);
 
+            await FindProjectorAsync(downloader, registryInfo.RepoId);
             chatFormat = options.ChatFormat ?? registryInfo.ChatFormat;
         }
         else
@@ -245,11 +250,26 @@ internal static class GeneratorModelLoader
                 progress: progress,
                 cancellationToken: cancellationToken);
 
+            await FindProjectorAsync(downloader, modelId);
+
             // Detect chat format from filename
             chatFormat = options.ChatFormat ?? GgufChatFormatDetector.DetectFromFilename(modelPath);
         }
 
         return (modelPath, chatFormat, registryInfo);
+
+        async Task FindProjectorAsync(GgufModelDownloader downloader, string repoId)
+        {
+            if (options.FindsImageProjector)
+                options.ResolvedImageProjector = await downloader.DownloadProjectorAsync(repoId, options.ImageProjectorFile, progress, cancellationToken);
+        }
+    }
+
+    // Before anything is downloaded: a model that could never read the images it was asked to load for.
+    private static void ThrowIfOnnxImageInput(ModelFormat format, string modelId, GeneratorOptions options)
+    {
+        if (format == ModelFormat.Onnx && options.ImageInput)
+            throw new LMSupply.Exceptions.ModelLoadException($"'{modelId}' cannot be loaded for image input: {ImageInput.OnnxGenerator}", modelId);
     }
 
     // "gguf:*" prefixed IDs are alias-only — passing one to HF would use "gguf" as the repo ID and get a 401.
@@ -279,6 +299,7 @@ internal static class GeneratorModelLoader
     {
         // Detect model format from path
         var format = ModelFormatDetector.Detect(modelPath);
+        ThrowIfOnnxImageInput(format, modelId ?? modelPath, options);
 
         // Route to appropriate loader based on format
         return format switch
@@ -342,6 +363,8 @@ internal static class GeneratorModelLoader
         CancellationToken cancellationToken)
     {
         modelId ??= Path.GetFileNameWithoutExtension(modelPath);
+        if (options.FindsImageProjector)
+            options.ResolvedImageProjector = ImageInput.FindBeside(modelPath, options.ImageProjectorFile);
 
         // Detect chat format from filename or use provided
         var chatFormat = options.ChatFormat ?? GgufChatFormatDetector.DetectFromFilename(modelPath);

@@ -299,7 +299,17 @@ public static class LocalGenerator
         DownloadPlan plan;
         try
         {
-            plan = await Internal.GeneratorModelLoader.PlanDownloadAsync(id, options, cancellationToken, handler).ConfigureAwait(false);
+            try
+            {
+                plan = await Internal.GeneratorModelLoader.PlanDownloadAsync(id, options, cancellationToken, handler).ConfigureAwait(false);
+            }
+            catch (Exceptions.ModelTooLargeException ex) when (ex.ModelId is { } tooLarge)
+            {
+                // Too large to load is a judgement of a model that exists, not a failure to look at it: describe its smallest file.
+                using var downloader = new Gguf.GgufModelDownloader(
+                    options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory(), hfToken: null, localFilesOnly: options.DisableAutoDownload, handler);
+                plan = await downloader.PlanFileAsync(tooLarge, ex.FileName, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -686,12 +696,14 @@ public static class LocalGenerator
         var registryInfo = Gguf.GgufModelRegistry.Resolve(modelId, options.SelectionProvider, options.MaxContextLength, options.AutoSelectionGoal);
         if (registryInfo is not null)
         {
-            return downloader.IsRegistryModelCached(registryInfo, options.SelectionProvider, options.MaxContextLength);
+            return downloader.IsRegistryModelCached(registryInfo, options.SelectionProvider, options.MaxContextLength)
+                && (!options.FindsImageProjector || downloader.IsProjectorCached(registryInfo.RepoId, options.ImageProjectorFile));
         }
 
         // An unregistered "gguf:" id cannot load at all; a raw repository id loads a cached GGUF first.
         return !modelId.StartsWith("gguf:", StringComparison.OrdinalIgnoreCase)
-            && downloader.IsRepositoryModelCached(modelId);
+            && downloader.IsRepositoryModelCached(modelId)
+            && (!options.FindsImageProjector || downloader.IsProjectorCached(modelId, options.ImageProjectorFile));
     }
 
     private static bool IsOnnxModelCached(string repoId, string? subfolder, string cacheDir)

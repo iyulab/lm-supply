@@ -58,6 +58,30 @@ public sealed class GeneratorOptions : LMSupplyOptionsBase
     public LlamaOptions? LlamaOptions { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the model is loaded to read images. When true, the image projector (<c>mmproj</c>) of the model's
+    /// repository is downloaded with it and given to llama-server, so a message may carry images
+    /// (<see cref="Models.ChatMessage.UserWithImage"/>, or <c>DataContent</c> through the chat client); for a local file, the
+    /// projector beside it is used. A model that has none throws <see cref="LMSupply.Exceptions.ModelNotFoundException"/>, and
+    /// a model loaded without a projector refuses an image with <see cref="LMSupply.Exceptions.ImageInputNotSupportedException"/>.
+    /// Download sizes and the "is it downloaded" answer count the projector. <see cref="LlamaOptions.MultimodalProjector"/>,
+    /// when set, is used instead and nothing extra is downloaded. Only GGUF models read images.
+    /// <para>Default: false</para>
+    /// </summary>
+    public bool ImageInput { get; set; }
+
+    /// <summary>
+    /// Gets or sets which projector file of the repository <see cref="ImageInput"/> uses, by file name
+    /// (<c>mmproj-Q8_0.gguf</c>). Null takes the 16-bit one, else the 8-bit one, else the smallest.
+    /// </summary>
+    public string? ImageProjectorFile { get; set; }
+
+    /// <summary>The projector file a load found for <see cref="ImageInput"/>.</summary>
+    internal string? ResolvedImageProjector { get; set; }
+
+    /// <summary>Whether a load looks for the projector itself: images are asked for and the caller gave no path.</summary>
+    internal bool FindsImageProjector => ImageInput && string.IsNullOrEmpty(LlamaOptions?.MultimodalProjector);
+
+    /// <summary>
     /// When loading with <c>"auto"</c> or <c>"default"</c>, specifies a preferred model ID to try
     /// before hardware-aware auto-selection. Acts as a quality floor: if the preferred model loads
     /// successfully it is returned; if it fails (unavailable, download error, etc.) auto-selection
@@ -125,6 +149,9 @@ public sealed class GeneratorOptions : LMSupplyOptionsBase
         MaxConcurrentRequests = MaxConcurrentRequests,
         PromptCacheLimitMiB = PromptCacheLimitMiB,
         LlamaOptions = LlamaOptions,
+        ImageInput = ImageInput,
+        ImageProjectorFile = ImageProjectorFile,
+        ResolvedImageProjector = ResolvedImageProjector,
         PreferredAutoModelId = PreferredAutoModelId,
         AutoSelectionGoal = AutoSelectionGoal,
         ServerUpdateOptions = ServerUpdateOptions,

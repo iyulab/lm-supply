@@ -274,7 +274,9 @@ internal sealed class OnnxGeneratorModel : IGeneratorModel, IDiagnosticsSink
         GenerationOutcome? outcome,
         CancellationToken cancellationToken)
     {
-        var prompt = _chatFormatter.FormatPrompt(messages);
+        var messageList = messages.ToList();
+        ImageInput.ThrowIfAnyImage(messageList, ModelId, ImageInput.OnnxGenerator);
+        var prompt = _chatFormatter.FormatPrompt(messageList);
 
         // Merge stop sequences from formatter
         options ??= GenerationOptions.Default;
