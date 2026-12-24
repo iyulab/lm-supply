@@ -15,9 +15,9 @@ namespace LMSupply.Transcriber.Decoding;
 internal sealed class WhisperDecoder
 {
     // Each decode step runs through the session's recovery path: a provider crash or a hang inside
-    // one step moves the session to the next provider and retries that step. Decoder state (the
-    // token list and the KV cache) lives on the managed side, so a mid-loop provider switch is
-    // transparent to the loop.
+    // one step moves the session to the next provider and retries that step. The token list lives on the
+    // managed side and the KV cache is refilled from it (WhisperDecoderCache), so a mid-loop provider
+    // switch is transparent to the loop.
     private readonly RecoverableOnnxSession _decoderSession;
     private readonly WhisperTokenizer _tokenizer;
     private readonly int _maxLength;
@@ -52,10 +52,6 @@ internal sealed class WhisperDecoder
     // Alternative names used by some ONNX exports
     private static readonly string[] TokenInputNames = ["input_ids", "tokens", "decoder_input_ids"];
     private static readonly string[] EncoderInputNames = ["encoder_hidden_states", "audio", "encoder_outputs"];
-
-    // Cached constant arrays for tensor creation (CA1861)
-    private static readonly bool[] s_falseArray = [false];
-    private static readonly int[] s_oneDimension = [1];
 
     private readonly string _actualTokenInputName;
     private readonly string _actualEncoderInputName;
@@ -156,9 +152,8 @@ internal sealed class WhisperDecoder
         int hiddenSize,
         CancellationToken cancellationToken = default)
     {
-        var encoderTensor = new DenseTensor<float>(encoderOutput, [1, encoderSequenceLength, hiddenSize]);
-        var kvCache = _isMergedModel ? CreateEmptyKvCache() : null;
-        var logits = await RunDecoderStepAsync([_tokenizer.StartOfTranscriptToken], encoderTensor, kvCache, cancellationToken);
+        var logits = await RunDecoderStepAsync(
+            [_tokenizer.StartOfTranscriptToken], encoderOutput, [1, encoderSequenceLength, hiddenSize], cache: null, cancellationToken);
         var detection = SelectLanguage(logits);
 
         Trace.TraceInformation(detection is null
@@ -286,10 +281,7 @@ internal sealed class WhisperDecoder
         var closedSegmentCount = 0;
         double? lastClosedEnd = null;
 
-        // Create encoder output tensor [1, seq_len, hidden_size]
-        var encoderTensor = new DenseTensor<float>(
-            encoderOutput,
-            [1, encoderSequenceLength, hiddenSize]);
+        long[] encoderShape = [1, encoderSequenceLength, hiddenSize];
 
         int segmentId = 0;
 
@@ -301,14 +293,7 @@ internal sealed class WhisperDecoder
         double sumLogProb = 0;
         var selectedCount = 0;
 
-        // For merged models, we'll track KV cache state
-        Dictionary<string, DenseTensor<float>>? kvCache = null;
-
-        if (_isMergedModel)
-        {
-            // Initialize empty KV cache tensors
-            kvCache = CreateEmptyKvCache();
-        }
+        using var cache = _isMergedModel ? new WhisperDecoderCache() : null;
 
         // Autoregressive generation loop
         var tokenLimit = ComputeTokenLimit(_maxLength, initialTokens.Length, options);
@@ -316,7 +301,7 @@ internal sealed class WhisperDecoder
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var lastLogits = await RunDecoderStepAsync(tokens, encoderTensor, kvCache, cancellationToken);
+            var lastLogits = await RunDecoderStepAsync(tokens, encoderOutput, encoderShape, cache, cancellationToken);
 
             // Argmax at temperature 0, a draw above it -- after the hallucination guard and the
             // timestamp rules have filtered the logits.
@@ -568,45 +553,75 @@ internal sealed class WhisperDecoder
     /// One bounded decoder step for the given token prefix. The bound (and provider recovery)
     /// applies per step: a cold GPU kernel hang is a property of a single native call, and a long
     /// transcript that legitimately takes many steps must not be cut off by a whole-loop timeout.
-    /// Shared by the transcription loop and the language-identification step.
+    /// Shared by the transcription loop and the language-identification step, which passes no <paramref name="cache"/>.
     /// </summary>
-    private Task<float[]> RunDecoderStepAsync(
+    private async Task<float[]> RunDecoderStepAsync(
         List<int> tokens,
-        DenseTensor<float> encoderTensor,
-        Dictionary<string, DenseTensor<float>>? kvCache,
+        float[] encoderOutput,
+        long[] encoderShape,
+        WhisperDecoderCache? cache,
         CancellationToken cancellationToken)
     {
-        var tokenTensor = new DenseTensor<long>(
-            tokens.Select(t => (long)t).ToArray(),
-            [1, tokens.Count]);
-
-        var inputs = new List<NamedOnnxValue>
+        cache?.BeginStep();
+        var (logits, session, present) = await _decoderSession.RunWithRecoveryAsync((session, runOptions) =>
         {
-            NamedOnnxValue.CreateFromTensor(_actualTokenInputName, tokenTensor),
-            NamedOnnxValue.CreateFromTensor(_actualEncoderInputName, encoderTensor)
-        };
+            var keep = cache is not null && !_decoderSession.IsGpuActive;
+            var continues = keep && ReferenceEquals(cache!.Session, session);
+            var step = continues ? tokens.TakeLast(1) : tokens;
+            var ids = step.Select(t => (long)t).ToArray();
 
-        if (_isMergedModel && kvCache != null)
-        {
-            // use_cache_branch = false (we're not using cache efficiently yet)
-            var useCacheTensor = new DenseTensor<bool>(s_falseArray, s_oneDimension);
-            inputs.Add(NamedOnnxValue.CreateFromTensor(UseCacheBranchName, useCacheTensor));
-
-            foreach (var (name, _) in _pastKeyValueInputs)
+            var own = new List<OrtValue>();
+            OrtValue Own(OrtValue value)
             {
-                if (kvCache.TryGetValue(name, out var tensor))
-                {
-                    inputs.Add(NamedOnnxValue.CreateFromTensor(name, tensor));
-                }
+                own.Add(value);
+                return value;
             }
-        }
 
-        return _decoderSession.RunWithRecoveryAsync((session, runOptions) =>
-        {
-            using var results = session.Run(inputs, [_actualLogitsOutputName], runOptions);
-            return ExtractLastPositionLogits(results[0].AsTensor<float>());
+            try
+            {
+                var inputs = new Dictionary<string, OrtValue>
+                {
+                    [_actualTokenInputName] = Own(OrtValue.CreateTensorValueFromMemory(ids, [1, ids.Length])),
+                    [_actualEncoderInputName] = Own(OrtValue.CreateTensorValueFromMemory(encoderOutput, encoderShape)),
+                };
+                if (_isMergedModel)
+                {
+                    inputs[UseCacheBranchName] = Own(OrtValue.CreateTensorValueFromMemory(new[] { continues }, [1]));
+                    foreach (var (name, dims) in _pastKeyValueInputs)
+                        inputs[name] = continues ? cache!.Past[name] : Own(CreateEmptyPast(dims));
+                }
+
+                // A cached step leaves the encoder's keys and values as they are, and exports return them empty.
+                var kept = keep
+                    ? _pastKeyValueInputs.Select(i => i.Name).Where(name => !continues || !IsEncoderPast(name)).ToList()
+                    : [];
+                var results = session.Run(runOptions, inputs, [_actualLogitsOutputName, .. kept.Select(PresentName)]);
+                GC.KeepAlive(inputs);
+
+                Own(results[0]);
+                var values = new Dictionary<string, OrtValue>(kept.Count);
+                for (var i = 0; i < kept.Count; i++)
+                    values[kept[i]] = results[i + 1];
+                return (ExtractLastPositionLogits(results[0]), session, values);
+            }
+            finally
+            {
+                foreach (var value in own)
+                    value.Dispose();
+            }
         }, cancellationToken: cancellationToken);
+
+        cache?.EndStep(present.Count > 0 ? session : null, present);
+        return logits;
     }
+
+    private static bool IsEncoderPast(string name) => name.Contains(".encoder.", StringComparison.Ordinal);
+
+    private static string PresentName(string pastName) => string.Concat("present", pastName.AsSpan("past_key_values".Length));
+
+    private OrtValue CreateEmptyPast(int[] dims) => OrtValue.CreateTensorValueFromMemory(
+        Array.Empty<float>(),
+        [1, dims[1] > 0 ? dims[1] : _numAttentionHeads, 0, dims[3] > 0 ? dims[3] : _headDim]);
 
     /// <summary>
     /// Copies the last position's logits out of a decoder output so the native result can be
@@ -614,32 +629,13 @@ internal sealed class WhisperDecoder
     /// (standard transformer output) and <c>[batch, vocab]</c> (decoder that only emits the last
     /// position). The vocab size is the model's, not the tokenizer's.
     /// </summary>
-    private static float[] ExtractLastPositionLogits(Tensor<float> logits)
+    private static float[] ExtractLastPositionLogits(OrtValue logits)
     {
-        if (logits.Dimensions.Length == 3)
-        {
-            var vocabSize = (int)logits.Dimensions[2];
-            var lastLogits = new float[vocabSize];
-            var lastPosition = (int)logits.Dimensions[1] - 1;
-            for (int i = 0; i < vocabSize; i++)
-            {
-                lastLogits[i] = logits[0, lastPosition, i];
-            }
-            return lastLogits;
-        }
+        var shape = logits.GetTensorTypeAndShape().Shape;
+        if (shape.Length is not (2 or 3))
+            throw new InvalidOperationException($"Unexpected logits shape: [{string.Join(", ", shape)}]");
 
-        if (logits.Dimensions.Length == 2)
-        {
-            var vocabSize = (int)logits.Dimensions[1];
-            var lastLogits = new float[vocabSize];
-            for (int i = 0; i < vocabSize; i++)
-            {
-                lastLogits[i] = logits[0, i];
-            }
-            return lastLogits;
-        }
-
-        throw new InvalidOperationException($"Unexpected logits shape: [{string.Join(", ", logits.Dimensions.ToArray())}]");
+        return logits.GetTensorDataAsSpan<float>()[^(int)shape[^1]..].ToArray();
     }
 
     /// <summary>
@@ -930,27 +926,6 @@ internal sealed class WhisperDecoder
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Creates empty KV cache tensors for merged model initialization.
-    /// </summary>
-    private Dictionary<string, DenseTensor<float>> CreateEmptyKvCache()
-    {
-        var cache = new Dictionary<string, DenseTensor<float>>();
-
-        foreach (var (name, dims) in _pastKeyValueInputs)
-        {
-            // Create zero-sized tensor for initial state
-            // Shape: [batch=1, num_heads, seq_len=0, head_dim]
-            var numHeads = dims[1] > 0 ? dims[1] : _numAttentionHeads;
-            var headDim = dims[3] > 0 ? dims[3] : _headDim;
-
-            var tensor = new DenseTensor<float>([1, numHeads, 0, headDim]);
-            cache[name] = tensor;
-        }
-
-        return cache;
     }
 
     /// <summary>
