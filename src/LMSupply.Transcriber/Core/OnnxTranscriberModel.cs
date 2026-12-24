@@ -571,7 +571,7 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         // including external data files (*.onnx_data) for large models
         return await downloader.DownloadWithDiscoveryAsync(
             modelInfo.Id,
-            preferences: DownloadPreferences(options),
+            preferences: DownloadPreferences(modelInfo, options),
             progress: progress,
             cancellationToken: cancellationToken);
     }
@@ -592,21 +592,21 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         var cacheDir = options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory();
         using var downloader = new HuggingFaceDownloader(cacheDir, localFilesOnly: options.DisableAutoDownload);
         return await downloader.PlanWithDiscoveryAsync(
-            modelInfo.Id, DownloadPreferences(options), cancellationToken: cancellationToken);
+            modelInfo.Id, DownloadPreferences(modelInfo, options), cancellationToken: cancellationToken);
     }
 
     // Hardware-aware preferences with the onnx subfolder Whisper exports use. The quantization is the hint when one
-    // is given, else the order the provider's hardware tier prefers (int8 first on a medium tier, int4 on a low one)
+    // is given, else the model's own default, else the order the provider's hardware tier prefers (int8 first on a medium tier, int4 on a low one)
     // — which is why the registry's full-precision SizeBytes is not what a load downloads, and why the download
     // differs between machines.
-    private static ModelPreferences DownloadPreferences(TranscriberOptions options)
+    private static ModelPreferences DownloadPreferences(TranscriberModelInfo modelInfo, TranscriberOptions options)
     {
         var hwPrefs = ModelPreferences.ForProvider(options.Provider);
         return new ModelPreferences
         {
             PreferredSubfolder = "onnx",
             PreferLowMemory = hwPrefs.PreferLowMemory,
-            QuantizationPriority = options.QuantizationHint is { } hint
+            QuantizationPriority = (options.QuantizationHint ?? modelInfo.DefaultQuantization) is { } hint
                 ? ModelPreferences.ForQuantizationHint(hint).QuantizationPriority
                 : hwPrefs.QuantizationPriority,
             PreferredProvider = options.Provider != ExecutionProvider.Auto

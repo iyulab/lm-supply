@@ -55,6 +55,25 @@ WER is the word error rate on LibriSpeech test-clean (read English speech) that 
 package decodes. It says nothing about other languages, and the quantized export a load downloads is not the one the paper
 measured. A dash means the model's authors published no such figure.
 
+### Measured word error rates
+
+The files a load without options picks on a medium hardware tier, run on the CPU through `LocalTranscriber` and scored after
+Whisper's English text normalization. English is LibriSpeech test-clean, Korean is FLEURS `ko_kr` test (character error rate).
+Each row is a sample of the set, so read the interval, not the digit. The recordings are read speech; a meeting or a phone
+call does worse.
+
+| Model | Files | Set | Recordings | Error rate (95% interval) | Published |
+|-------|-------|-----|-----------|---------------------------|-----------|
+| `entry` | fp32 | English | 146 | 7.3% (5.8 – 8.7) | 7.6% |
+| `entry:int8` | int8 | English | 437 | 12.5% (11.2 – 13.8) | 7.6% |
+| `default` | int8 | English | 313 | 4.8% (4.1 – 5.6) | 5.0% |
+| `english` | int8 | English | 277 | 4.0% (3.3 – 4.7) | 4.2% |
+| `balanced` | int8 | English | 253 | 3.1% (2.5 – 3.7) | 3.4% |
+| `balanced` | int8 | Korean | 126 | 8.6% of characters (6.6 – 11.0) | — |
+
+The int8 files of Whisper Tiny lose much of its accuracy, so `entry` loads the full-precision ones; `entry:int8` still
+takes the smaller files. `benchmark/README.md` has the commands to repeat this.
+
 ## API Usage
 
 ### Basic Transcription

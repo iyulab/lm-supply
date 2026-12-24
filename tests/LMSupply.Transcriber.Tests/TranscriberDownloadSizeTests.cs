@@ -25,7 +25,7 @@ public sealed class TranscriberDownloadSizeTests : IDisposable
     private const long Fp32Pair = 83_000_000 + 208_000_000;
     private const long Shared = 2_000 + 1_000 + 2_000_000 + 300;
 
-    private void SeedWhisperBaseListing()
+    private void SeedWhisperBaseListing(TranscriberModelInfo? model = null)
     {
         var files = new (string Path, long Size)[]
         {
@@ -39,7 +39,7 @@ public sealed class TranscriberDownloadSizeTests : IDisposable
             ("preprocessor_config.json", 300),
         };
         // The listing cache: models--{org}--{name}/.lmsupply/listings/{revision}.json
-        var path = Path.Combine(_cache, "models--" + TranscriberModels.WhisperBase.Id.Replace("/", "--"), ".lmsupply", "listings", "main.json");
+        var path = Path.Combine(_cache, "models--" + (model ?? TranscriberModels.WhisperBase).Id.Replace("/", "--"), ".lmsupply", "listings", "main.json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(
             path,
@@ -59,6 +59,20 @@ public sealed class TranscriberDownloadSizeTests : IDisposable
         size.Should().BeGreaterThanOrEqualTo(pair).And.BeLessThanOrEqualTo(pair + Shared);
         if (hint == "int8")
             size.Should().BeLessThan(TranscriberModels.WhisperBase.SizeBytes / 2, "the int8 download is a fraction of the registry's full-precision size");
+    }
+
+    // The int8 files of the smallest model lose too much of its accuracy to be what an unqualified load takes.
+    [Theory]
+    [InlineData("entry", Fp32Pair)]
+    [InlineData("entry:int8", Int8Pair)]
+    public async Task TheSmallestModel_TakesFullPrecision_UnlessAsked(string modelId, long pair)
+    {
+        SeedWhisperBaseListing(TranscriberModels.WhisperTiny);
+
+        var size = await LocalTranscriber.GetDownloadSizeBytesAsync(
+            modelId, new TranscriberOptions { CacheDirectory = _cache, Provider = ExecutionProvider.Cpu }, Ct);
+
+        size.Should().BeGreaterThanOrEqualTo(pair).And.BeLessThanOrEqualTo(pair + Shared);
     }
 
     [Fact]

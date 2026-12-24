@@ -34,6 +34,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Changed
 
+- **Breaking: `transcriber:entry` (Whisper Tiny) loads its full-precision files.** Its int8 files, the default on most machines, make two thirds more word errors: 12.1% against 7.3% on the same 146 recordings of LibriSpeech test-clean. The download is about 150 MB instead of about 41 MB. `entry:int8` or `QuantizationHint = "int8"` takes the smaller files as before. `docs/transcriber.md` has the measured error rates of the other models, whose int8 files match the published figures.
+
 - **Whisper transcription on the CPU is faster**: the decoder keeps the keys and values of the tokens already written and computes only the new one, where it computed the whole transcript again for every token. They are held in memory during a segment — more for the larger models. With the default int8 files a word can differ from the previous version, because dynamic quantization now sees one token at a time. A GPU session decodes as before.
 
 - **Building from source needs the .NET 11 SDK** (`global.json` 11.0.100, rolling forward to the latest feature band). The packages still target `net10.0`, so consumers on .NET 10 are unaffected. CI now installs the SDK that `global.json` names.

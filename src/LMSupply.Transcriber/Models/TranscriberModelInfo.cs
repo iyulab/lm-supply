@@ -57,6 +57,12 @@ public sealed class TranscriberModelInfo : IModelInfoBase, IModelMemoryInfo
     public float? WerLibriSpeech { get; init; }
 
     /// <summary>
+    /// The quantization a load takes when <see cref="LMSupplyOptionsBase.QuantizationHint"/> names none, for a model whose
+    /// quantized export loses too much. <c>null</c>: the hardware tier picks.
+    /// </summary>
+    internal string? DefaultQuantization { get; init; }
+
+    /// <summary>
     /// Gets or sets the maximum audio duration in seconds per chunk.
     /// </summary>
     public int MaxDurationSeconds { get; init; } = 30;
