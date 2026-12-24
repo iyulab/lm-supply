@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using LMSupply.Download;
 
 namespace LMSupply.Core.Download;
 
@@ -50,7 +52,8 @@ internal sealed partial class ModelWeights
 
     /// <summary>
     /// For one file, the SHA-256 of its content, in lower-case hex; for several, the SHA-256 of their digests, one per
-    /// line. A file in the Hugging Face hub cache that is stored under its SHA-256 is not read again.
+    /// line. A file in the Hugging Face hub cache that is stored under its SHA-256 is read once, and not again when its
+    /// content was checked while it was downloaded (<see cref="VerifiedBlobs"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">A file was replaced or changed after the model was loaded.</exception>
     public async Task<string> FingerprintAsync(CancellationToken cancellationToken)
@@ -64,12 +67,32 @@ internal sealed partial class ModelWeights
                     $"'{file.Path}' changed after the model was loaded, so its content no longer says what the loaded model is. Load the model again.");
             }
 
-            digests.Add(HubDigest(file.Content) ?? await HashAsync(file.Content, cancellationToken).ConfigureAwait(false));
+            digests.Add(await DigestAsync(file.Content, cancellationToken).ConfigureAwait(false));
         }
 
         return digests.Count == 1
             ? digests[0]
             : Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(string.Join('\n', digests))));
+    }
+
+    private static async Task<string> DigestAsync(string contentPath, CancellationToken cancellationToken)
+    {
+        var name = HubDigest(contentPath);
+        if (name is not null && VerifiedBlobs.Contains(contentPath))
+            return name;
+
+        var digest = await HashAsync(contentPath, cancellationToken).ConfigureAwait(false);
+        if (name == digest)
+        {
+            VerifiedBlobs.Add(contentPath);
+        }
+        else if (name is not null)
+        {
+            Trace.TraceWarning(
+                $"[ModelWeights] '{contentPath}' is named by a SHA-256 its content does not have ({digest}): the file is damaged or was replaced. Delete it to download it again.");
+        }
+
+        return digest;
     }
 
     // The hub cache names a Git LFS file's blob by its SHA-256 (64 hex) and a Git file's by its Git id (40 hex).

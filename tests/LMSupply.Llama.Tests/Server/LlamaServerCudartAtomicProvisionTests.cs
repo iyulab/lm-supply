@@ -54,6 +54,22 @@ public sealed class LlamaServerCudartAtomicProvisionTests : IDisposable
     }
 
     [Fact]
+    public async Task ARuntimeWithoutThePublishedHash_IsNotInstalled()
+    {
+        Assert.SkipWhen(RuntimeInformation.IsOSPlatform(OSPlatform.OSX),
+            "macOS has no CUDA cudart companion; EnsureCudaRuntimeAsync is a no-op there");
+
+        var (releaseJson, cudartUrl) = BuildRelease(digest: "sha256:" + new string('a', 64));
+        using var http = new HttpClient(new StubHandler(releaseJson, cudartUrl, BuildCudartZip()));
+        var downloader = new LlamaServerDownloader(_dir, http);
+
+        await downloader.EnsureCudaRuntimeAsync(_dir, LlamaServerBackend.Cuda12, "b9692", cancellationToken: TestContext.Current.CancellationToken);
+
+        LlamaServerDownloader.CudaRuntimePresent(_dir).Should().BeFalse();
+        Directory.EnumerateFileSystemEntries(_dir).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task SuccessfulProvision_LeavesOnlyRuntime_NoStagingOrArchive()
     {
         Assert.SkipWhen(RuntimeInformation.IsOSPlatform(OSPlatform.OSX),
@@ -96,13 +112,13 @@ public sealed class LlamaServerCudartAtomicProvisionTests : IDisposable
             .Should().Be("cublasLt64_12.dll", "cublasLt must be the final file moved into the versionDir");
     }
 
-    private static (string releaseJson, string cudartUrl) BuildRelease()
+    private static (string releaseJson, string cudartUrl) BuildRelease(string? digest = null)
     {
         var os = OperatingSystem.IsWindows() ? "win" : "ubuntu";
         var assetName = $"cudart-llama-bin-{os}-cuda-12.4-x64.zip";
         var cudartUrl = "https://fake.local/" + assetName;
         var releaseJson =
-            $$"""{ "assets": [ { "name": "{{assetName}}", "browser_download_url": "{{cudartUrl}}" } ] }""";
+            $$"""{ "assets": [ { "name": "{{assetName}}", "browser_download_url": "{{cudartUrl}}", "digest": {{(digest is null ? "null" : $"\"{digest}\"")}} } ] }""";
         return (releaseJson, cudartUrl);
     }
 

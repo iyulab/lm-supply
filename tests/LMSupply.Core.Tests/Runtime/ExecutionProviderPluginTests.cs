@@ -66,7 +66,8 @@ public sealed class ExecutionProviderPluginTests : IDisposable
         Path.GetFileName(library).Should().Be(RuntimePackageRegistry.GetNativeLibraryFileName(PluginLibrary, manager.Platform));
         File.Exists(library).Should().BeTrue();
         library.Should().Contain(Path.Combine(Plugin, OpenVino, RuntimePackageRegistry.OpenVinoPluginVersion));
-        feed.Requests.Should().NotBeEmpty().And.OnlyContain(u => u.Contains($"/{RuntimePackageRegistry.OpenVinoPluginVersion}/"),
+        feed.Requests.Should().NotBeEmpty().And.OnlyContain(
+            u => u.Contains($"/{RuntimePackageRegistry.OpenVinoPluginVersion}/") || u.EndsWith($"/{RuntimePackageRegistry.OpenVinoPluginVersion}.json"),
             "the pinned version is downloaded by name; no version index or 'latest' lookup is made");
     }
 

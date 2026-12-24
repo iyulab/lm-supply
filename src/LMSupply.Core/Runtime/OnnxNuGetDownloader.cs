@@ -262,7 +262,8 @@ public sealed class OnnxNuGetDownloader : IDisposable
 
             // Download .nupkg
             var nupkgPath = Path.Combine(stagingDir, $"{config.PackageId}.{version}.nupkg");
-            await DownloadFileAsync(downloadUrl, nupkgPath, config.PackageId, progress, cancellationToken);
+            var digest = await _packageResolver.TryGetPackageDigestAsync(config.PackageId, version, cancellationToken);
+            await DownloadFileAsync(downloadUrl, nupkgPath, config.PackageId, digest, progress, cancellationToken);
 
             // Extract native binaries
             progress?.Report(new DownloadProgress
@@ -468,12 +469,13 @@ public sealed class OnnxNuGetDownloader : IDisposable
         return Directory.EnumerateFiles(path, expectedLib + "*").Any();
     }
 
-    // A package archive is only the archive at the length the feed announced; a body that ends early is
+    // A package archive is only the archive at the length the feed announced and with the hash its catalog records; a body that ends early is
     // resumed from its ".part" rather than handed to the extractor as a corrupt zip.
     private Task DownloadFileAsync(
         string url,
         string destinationPath,
         string fileName,
+        LMSupply.Download.ContentDigest? digest,
         IProgress<DownloadProgress>? progress,
         CancellationToken cancellationToken)
         => LMSupply.Download.ResumableFileDownload.DownloadAsync(_httpClient, new LMSupply.Download.ResumableFileDownload.Request
@@ -481,6 +483,7 @@ public sealed class OnnxNuGetDownloader : IDisposable
             Url = url,
             DestinationPath = destinationPath,
             FileName = fileName,
+            ExpectedDigest = digest,
             Progress = progress,
         }, cancellationToken);
 

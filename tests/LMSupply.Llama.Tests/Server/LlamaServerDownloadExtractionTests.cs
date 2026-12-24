@@ -133,6 +133,45 @@ public sealed class LlamaServerDownloadExtractionTests : IDisposable
                 "the error must show what was actually extracted, not just that the binary is missing");
     }
 
+    // ---- The hash the release states ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // an archive an earlier run left behind is hashed too
+    public async Task DownloadAsync_AnArchiveWithoutThePublishedHash_IsNotInstalled(bool archiveAlreadyThere)
+    {
+        var published = BuildZipWithWrapperDirectory("llama-b10290", ("llama-server", "bin"));
+        var served = published.ToArray();
+        served[^1] ^= 1;
+        using var http = new HttpClient(new StubHandler("https://fake.local/asset.zip", served));
+        using var downloader = new LlamaServerDownloader(_dir, http);
+        var asset = new LlamaServerAsset
+        {
+            Name = "llama-b10290-bin-ubuntu-x64.zip",
+            DownloadUrl = "https://fake.local/asset.zip",
+            Version = "b10290",
+            Platform = LlamaServerPlatform.Linux,
+            Backend = LlamaServerBackend.Cpu,
+            Architecture = LlamaServerArchitecture.X64,
+            SizeBytes = published.Length,
+            Sha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(published)),
+        };
+        if (archiveAlreadyThere)
+        {
+            // Where the archive goes is the downloader's own; a first refused download shows it by its directory.
+            await FluentActions.Awaiting(() => downloader.DownloadAsync(asset, cancellationToken: TestContext.Current.CancellationToken))
+                .Should().ThrowAsync<LMSupply.Exceptions.DownloadIntegrityException>();
+            var versionDir = Directory.EnumerateDirectories(_dir, "*", SearchOption.AllDirectories).MaxBy(d => d.Length)!;
+            File.WriteAllBytes(Path.Combine(versionDir, asset.Name), served);
+        }
+
+        await FluentActions.Awaiting(() => downloader.DownloadAsync(asset, cancellationToken: TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<LMSupply.Exceptions.DownloadIntegrityException>();
+
+        Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories).Should().NotContain(
+            f => f.EndsWith("llama-server") || f.EndsWith(".zip") || f.EndsWith(".part"));
+    }
+
     // ---- Concurrent first-run provisioning ----
 
     [Fact]

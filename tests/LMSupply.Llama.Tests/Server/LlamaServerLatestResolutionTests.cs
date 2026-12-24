@@ -130,6 +130,7 @@ public sealed class LlamaServerLatestResolutionTests : IDisposable
 
         asset.Should().NotBeNull();
         asset!.Version.Should().Be(StableBuild);
+        asset.Sha256.Should().Be(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(FakeReleaseAssets.ServerArchive())));
         asset.Name.Should().Be(FakeReleaseAssets.CpuAssetName(StableBuild));
     }
 
@@ -193,10 +194,13 @@ public sealed class LlamaServerLatestResolutionTests : IDisposable
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         }
 
+        public static readonly string ArchiveDigest =
+            "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(FakeReleaseAssets.ServerArchive()));
+
         private static string Release(string tag, bool prerelease, string[] assets)
         {
             var assetJson = string.Join(",", assets.Select(a =>
-                $$"""{ "name": "{{a}}", "browser_download_url": "{{FakeHost}}{{a}}", "size": {{FakeReleaseAssets.ServerArchiveSize}} }"""));
+                $$"""{ "name": "{{a}}", "browser_download_url": "{{FakeHost}}{{a}}", "size": {{FakeReleaseAssets.ServerArchiveSize}}, "digest": "{{ArchiveDigest}}" }"""));
             return $$"""{ "tag_name": "{{tag}}", "prerelease": {{(prerelease ? "true" : "false")}}, "assets": [{{assetJson}}] }""";
         }
 

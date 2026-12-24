@@ -407,7 +407,8 @@ public sealed class LlamaServerDownloader : IDisposable
                         Platform = platform,
                         Backend = backend,
                         Architecture = arch,
-                        SizeBytes = asset.TryGetProperty("size", out var size) ? size.GetInt64() : null
+                        SizeBytes = asset.TryGetProperty("size", out var size) ? size.GetInt64() : null,
+                        Sha256 = DigestOf(asset)?.Hex
                     });
                 }
             }
@@ -421,6 +422,12 @@ public sealed class LlamaServerDownloader : IDisposable
             backendsTried: chain,
             availableAssets: available);
     }
+
+    // The SHA-256 GitHub states for a release asset; releases made before June 2025 have none.
+    private static ContentDigest? DigestOf(JsonElement asset) =>
+        asset.TryGetProperty("digest", out var digest) && digest.ValueKind == JsonValueKind.String
+            ? ContentDigest.FromGitHub(digest.GetString())
+            : null;
 
     /// <summary>
     /// Bytes a first download of llama-server <paramref name="version"/> (the latest build when null) for
@@ -543,6 +550,8 @@ public sealed class LlamaServerDownloader : IDisposable
                 DestinationPath = archivePath,
                 FileName = asset.Name,
                 ExpectedSize = asset.SizeBytes,
+                ExpectedDigest = ContentDigest.Sha256(asset.Sha256),
+                VerifyExisting = true,
                 Progress = progress
             },
             cancellationToken);
@@ -1058,6 +1067,8 @@ public sealed class LlamaServerDownloader : IDisposable
 
         string? cudartName = null;
         string? cudartUrl = null;
+        long? cudartSize = null;
+        ContentDigest? cudartDigest = null;
         foreach (var asset in doc.RootElement.GetProperty("assets").EnumerateArray())
         {
             var name = asset.GetProperty("name").GetString();
@@ -1065,6 +1076,8 @@ public sealed class LlamaServerDownloader : IDisposable
             {
                 cudartName = name;
                 cudartUrl = asset.GetProperty("browser_download_url").GetString();
+                cudartSize = asset.TryGetProperty("size", out var size) ? size.GetInt64() : null;
+                cudartDigest = DigestOf(asset);
                 break;
             }
         }
@@ -1107,6 +1120,8 @@ public sealed class LlamaServerDownloader : IDisposable
                     Url = cudartUrl,
                     DestinationPath = archivePath,
                     FileName = cudartName,
+                    ExpectedSize = cudartSize,
+                    ExpectedDigest = cudartDigest,
                     Progress = progress
                 },
                 cancellationToken);

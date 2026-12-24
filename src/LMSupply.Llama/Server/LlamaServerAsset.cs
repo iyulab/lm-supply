@@ -39,6 +39,12 @@ public sealed record LlamaServerAsset
     /// File size in bytes.
     /// </summary>
     public long? SizeBytes { get; init; }
+
+    /// <summary>
+    /// The SHA-256 GitHub publishes for the asset, in lower-case hexadecimal; a download that does not have it is deleted
+    /// and not installed. Null when the release states none — the download is then checked by its length only.
+    /// </summary>
+    public string? Sha256 { get; init; }
 }
 
 /// <summary>

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using AwesomeAssertions;
 using LMSupply.Core.Download;
+using LMSupply.Download;
 
 namespace LMSupply.Core.Tests;
 
@@ -106,13 +107,47 @@ public sealed class ModelWeightsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_hub_blob_named_by_its_SHA256_is_answered_from_its_name()
+    public async Task A_hub_blob_that_was_verified_is_answered_from_its_name()
     {
         var name = new string('a', 64); // not the content's digest, which is how the test knows it was not read
         Directory.CreateDirectory(Path.Combine(_dir, "blobs"));
         var blob = Write(Path.Combine("blobs", name), Text("weights"));
+        VerifiedBlobs.Add(blob);
 
         (await ModelWeights.Of(blob).FingerprintAsync(Ct)).Should().Be(name);
+    }
+
+    [Fact]
+    public async Task A_hub_blob_nothing_verified_is_read_once_and_then_answered_from_its_name()
+    {
+        var content = Text("weights");
+        var name = Convert.ToHexStringLower(SHA256.HashData(content));
+        Directory.CreateDirectory(Path.Combine(_dir, "blobs"));
+        var blob = Write(Path.Combine("blobs", name), content);
+        VerifiedBlobs.Contains(blob).Should().BeFalse();
+
+        (await ModelWeights.Of(blob).FingerprintAsync(Ct)).Should().Be(name);
+
+        VerifiedBlobs.Contains(blob).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // replaced after it was verified
+    public async Task A_hub_blob_whose_content_is_not_its_name_is_answered_by_its_content(bool verifiedBefore)
+    {
+        var original = Text("weights");
+        var name = Convert.ToHexStringLower(SHA256.HashData(original));
+        Directory.CreateDirectory(Path.Combine(_dir, "blobs"));
+        var blob = Write(Path.Combine("blobs", name), original);
+        if (verifiedBefore)
+            VerifiedBlobs.Add(blob);
+        var other = Text("weighTs");
+        File.WriteAllBytes(blob, other);
+        File.SetLastWriteTimeUtc(blob, DateTime.UtcNow.AddMinutes(1));
+
+        (await ModelWeights.Of(blob).FingerprintAsync(Ct)).Should().Be(Convert.ToHexStringLower(SHA256.HashData(other)));
+        VerifiedBlobs.Contains(blob).Should().BeFalse();
     }
 
     [Theory]

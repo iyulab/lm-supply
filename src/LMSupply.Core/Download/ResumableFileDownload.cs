@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using LMSupply.Core.Download;
 using LMSupply.Exceptions;
 
@@ -10,7 +12,7 @@ namespace LMSupply.Download;
 /// <summary>
 /// Downloads one file into place through a ".part" it owns, resuming an interrupted transfer with a range
 /// request and treating the result as the file only when it is as long as the server announced and, when
-/// known, as long as the repository listed. Every downloader in this library that writes a large binary
+/// known, as long as the repository listed and has the hash the source publishes for it. Every downloader in this library that writes a large binary
 /// goes through here — the length check, the resume, and the rules for what escapes are made once.
 /// </summary>
 /// <remarks>
@@ -41,7 +43,7 @@ internal static class ResumableFileDownload
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> s_fileGates = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>What one attempt needs to know about the file it is fetching.</summary>
-    internal sealed class Request
+    internal sealed record Request
     {
         /// <summary>The URL to GET.</summary>
         public required string Url { get; init; }
@@ -60,6 +62,18 @@ internal static class ResumableFileDownload
         /// file; a completed body of another length is a stale listing.
         /// </summary>
         public long? ExpectedSize { get; init; }
+
+        /// <summary>
+        /// The hash the source publishes for the file, when it does. The content is hashed as it arrives, the part held
+        /// from an earlier attempt included; a file that does not have it is deleted and never put in place.
+        /// </summary>
+        public ContentDigest? ExpectedDigest { get; init; }
+
+        /// <summary>
+        /// Hash a file already in place before taking it for the finished download, instead of going by its length.
+        /// For archives of programs; a model file of gigabytes is not read again for it.
+        /// </summary>
+        public bool VerifyExisting { get; init; }
 
         /// <summary>
         /// Runs after a successful response header set and before the body is read — the place for a
@@ -116,12 +130,13 @@ internal static class ResumableFileDownload
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (IsCompleteFile(request.DestinationPath, request.ExpectedSize))
+            if (await IsFinishedAsync(request, cancellationToken).ConfigureAwait(false))
                 return;
 
             var tempPath = request.DestinationPath + ".part";
             var lastLength = PartLength(tempPath);
             var stalls = 0;
+            var restarted = false;
 
             try
             {
@@ -131,6 +146,16 @@ internal static class ResumableFileDownload
                     {
                         await AttemptAsync(httpClient, request, cancellationToken).ConfigureAwait(false);
                         return;
+                    }
+                    catch (DownloadIntegrityException ex) when (ex.Resumed && !restarted)
+                    {
+                        // The ".part" may have been the start of another file (a revision that moved, a damaged disk
+                        // write). It is gone; the whole file is fetched once before this is a failure.
+                        Trace.TraceWarning($"[ResumableFileDownload] {ex.Message} Part of it came from an earlier attempt; downloading it again from the start.");
+                        restarted = true;
+                        lastLength = 0;
+                        stalls = 0;
+                        continue;
                     }
                     catch (HttpRequestException ex) when (request.IsTransient(ex) && attempt < request.MaxRetries)
                     {
@@ -213,6 +238,19 @@ internal static class ResumableFileDownload
         && CacheManager.IsCachedFile(path)
         && CacheManager.GetContentLength(path) == expected;
 
+    // Whether the destination already holds the file; one that is asked to be verified and is not it is deleted.
+    private static async Task<bool> IsFinishedAsync(Request request, CancellationToken cancellationToken)
+    {
+        if (!IsCompleteFile(request.DestinationPath, request.ExpectedSize))
+            return false;
+        if (!request.VerifyExisting || request.ExpectedDigest is not { } digest
+            || await digest.MatchesAsync(request.DestinationPath, cancellationToken).ConfigureAwait(false))
+            return true;
+
+        File.Delete(request.DestinationPath);
+        return false;
+    }
+
     private static long PartLength(string tempPath) =>
         File.Exists(tempPath) ? new FileInfo(tempPath).Length : 0;
 
@@ -265,7 +303,7 @@ internal static class ResumableFileDownload
         var expectedSize = request.ExpectedSize;
 
         // Whoever held the ".part" before us may have finished the download we came for.
-        if (IsCompleteFile(destinationPath, expectedSize))
+        if (await IsFinishedAsync(request, cancellationToken).ConfigureAwait(false))
         {
             fileStream.Close();
             File.Delete(tempPath);
@@ -275,7 +313,19 @@ internal static class ResumableFileDownload
         var startPosition = fileStream.Length;
         if (expectedSize is { } listedLength && startPosition >= listedLength)
         {
-            // A ".part" at least as long as the file cannot be a prefix of it.
+            // As long as the file: it is the file when the published hash says so (the process ended before the move).
+            // Anything else at least that long cannot be a prefix of it.
+            if (startPosition == listedLength && request.ExpectedDigest is { } digest)
+            {
+                using var held = await StartHashAsync(request, fileStream, startPosition, cancellationToken).ConfigureAwait(false);
+                if (Convert.ToHexStringLower(held!.GetHashAndReset()) == digest.Hex)
+                {
+                    fileStream.Close();
+                    await MoveIntoPlaceAsync(tempPath, destinationPath, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+            }
+
             fileStream.SetLength(0);
             startPosition = 0;
         }
@@ -287,18 +337,10 @@ internal static class ResumableFileDownload
         using var response = await httpClient.SendAsync(
             httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 
-        // 416: the server has nothing past our offset. That is completion only when the listing says we
-        // hold the whole file; otherwise the ".part" is not a prefix of this file and the next attempt
-        // starts over.
+        // 416: the server has nothing past our offset, and the listing did not say we hold the whole file, so the
+        // ".part" is not a prefix of this file and the next attempt starts over.
         if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
         {
-            if (expectedSize is { } whole && startPosition == whole)
-            {
-                fileStream.Close();
-                await MoveIntoPlaceAsync(tempPath, destinationPath, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-
             fileStream.SetLength(0);
             throw new TruncatedDownloadException(
                 $"Server has no bytes past offset {startPosition} of '{request.FileName}' (HTTP 416), " +
@@ -352,6 +394,7 @@ internal static class ResumableFileDownload
             DiskSpace.EnsureRoom(request, expectedTotal - startPosition);
 
         await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var hash = await StartHashAsync(request, fileStream, startPosition, cancellationToken).ConfigureAwait(false);
         fileStream.Seek(0, SeekOrigin.End);
 
         var buffer = new byte[BufferSize];
@@ -371,6 +414,7 @@ internal static class ResumableFileDownload
         while ((bytesRead = await contentStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
         {
             await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+            hash?.AppendData(buffer, 0, bytesRead);
             bytesDownloaded += bytesRead;
 
             progress?.Report(tracker.CreateProgress(request.FileName, bytesDownloaded, expectedTotal));
@@ -402,8 +446,40 @@ internal static class ResumableFileDownload
                 request.ModelId);
         }
 
+        VerifyPart(request, hash, fileStream, tempPath, resumed: startPosition > 0);
         fileStream.Close();
         await MoveIntoPlaceAsync(tempPath, destinationPath, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The hash of what an earlier attempt left in the ".part"; null when the source publishes none to compare with.
+    private static async Task<IncrementalHash?> StartHashAsync(
+        Request request, FileStream part, long held, CancellationToken cancellationToken)
+    {
+        if (request.ExpectedDigest is not { } digest)
+            return null;
+
+        var hash = IncrementalHash.CreateHash(digest.Algorithm);
+        if (held > 0)
+        {
+            part.Seek(0, SeekOrigin.Begin);
+            await ContentDigest.AppendAsync(hash, part, cancellationToken).ConfigureAwait(false);
+        }
+
+        return hash;
+    }
+
+    private static void VerifyPart(Request request, IncrementalHash? hash, FileStream part, string tempPath, bool resumed)
+    {
+        if (request.ExpectedDigest is not { } digest || hash is null)
+            return;
+
+        var actual = Convert.ToHexStringLower(hash.GetHashAndReset());
+        if (actual == digest.Hex)
+            return;
+
+        part.Close();
+        File.Delete(tempPath);
+        throw new DownloadIntegrityException(request.FileName, digest.Algorithm.Name!, digest.Hex, actual, request.ModelId) { Resumed = resumed };
     }
 
     // Move to final location atomically. Retry: the destination path may be transiently held open by

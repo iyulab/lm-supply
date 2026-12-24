@@ -314,6 +314,35 @@ public sealed class HubCacheWriteTests : IDisposable
     }
 
     [Fact]
+    public async Task ADownloadedLfsFile_IsRecordedAsVerified_AndAGitFileIsNot()
+    {
+        using var downloader = new HuggingFaceDownloader(_cacheDir, new Hub());
+
+        var dir = await downloader.DownloadModelAsync(Repo, ["model.onnx", "config.json"], cancellationToken: Ct);
+
+        Assert.SkipUnless(IsLink(Path.Combine(dir, "model.onnx")), "Without links the blob is moved into the snapshot.");
+        LMSupply.Download.VerifiedBlobs.Contains(ModelBlob).Should().BeTrue();
+        LMSupply.Download.VerifiedBlobs.Contains(ConfigBlob).Should().BeFalse("a Git blob id is not a hash of the content alone");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)] // blobs and a commit snapshot
+    [InlineData(HttpStatusCode.NotFound)] // no commit: straight into the snapshot
+    public async Task AnLfsFileWithOtherContentThanTheListings_IsRefused(HttpStatusCode revision)
+    {
+        var altered = Model.ToArray();
+        altered[^1] ^= 1;
+        using var downloader = new HuggingFaceDownloader(_cacheDir, new Hub { ServedModel = altered, RevisionStatus = revision });
+
+        var thrown = await FluentActions.Awaiting(() => downloader.DownloadModelAsync(Repo, ["model.onnx"], cancellationToken: Ct))
+            .Should().ThrowAsync<LMSupply.Exceptions.DownloadIntegrityException>();
+
+        thrown.Which.ExpectedHash.Should().Be(ModelOid);
+        Directory.EnumerateFiles(_cacheDir, "*", SearchOption.AllDirectories)
+            .Should().NotContain(f => f.EndsWith("model.onnx") || f.EndsWith(".part") || f.EndsWith(ModelOid));
+    }
+
+    [Fact]
     public void LinkOrMove_WithoutLinks_MovesANewBlob_AndCopiesOneThatWasAlreadyThere()
     {
         var blob = Path.Combine(RepoDir, "blobs", ModelOid);
@@ -383,6 +412,7 @@ public sealed class HubCacheWriteTests : IDisposable
 
         public HttpStatusCode RevisionStatus { get; init; } = HttpStatusCode.OK;
         public bool RevisionThrows { get; init; }
+        public byte[] ServedModel { get; init; } = Model;
 
         public int Requests => Volatile.Read(ref _requests);
         public IReadOnlyList<string> FileRequests { get { lock (_fileRequests) return [.. _fileRequests]; } }
@@ -422,7 +452,7 @@ public sealed class HubCacheWriteTests : IDisposable
                 var file = path[prefix.Length..];
                 byte[]? body = file switch
                 {
-                    "model.onnx" or "onnx/int8/model.onnx" => Model,
+                    "model.onnx" or "onnx/int8/model.onnx" => ServedModel,
                     "config.json" => Config,
                     _ => null,
                 };

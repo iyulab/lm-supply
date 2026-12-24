@@ -375,8 +375,8 @@ same.
 **Weights fingerprint.** The revision does not cover the weights: a model id names them. A model loaded from a path has only
 its file name, so another model of the same structure put at that path has the same revision. `GetWeightsFingerprintAsync`
 says which weights were loaded — the SHA-256 of the model file, or one value over an ONNX graph and every external-data
-file it names. The first call reads the files (about a second for 500 MB on a fast disk), except those the Hugging Face hub
-cache stores under their SHA-256; a file replaced since the load is refused with `InvalidOperationException`. Store it next
+file it names. The first call reads the files (about a second for 500 MB on a fast disk), except those in the Hugging Face hub
+cache whose SHA-256 was checked when they were downloaded; a file replaced since the load is refused with `InvalidOperationException`. Store it next
 to the revision when you load models from paths:
 
 ```csharp

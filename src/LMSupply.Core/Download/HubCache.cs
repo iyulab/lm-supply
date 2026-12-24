@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using LMSupply.Core.Download;
+using LMSupply.Exceptions;
 
 namespace LMSupply.Download;
 
@@ -179,7 +180,8 @@ internal static class HubCache
     /// Downloads one repository file to <paramref name="pointerPath"/> in a hub-layout snapshot: into
     /// <c>blobs/{blobId}</c> (resumable, the ".part" beside the blob) and then linked or moved into place
     /// (<see cref="LinkOrMove(string, string, bool)"/>). A blob already in the cache at the expected length is linked
-    /// without a request. Without a blob id the file is downloaded straight to <paramref name="pointerPath"/>.
+    /// without a request. A Git LFS file's blob id is the SHA-256 of its content, and a download without it is refused
+    /// (<see cref="DownloadIntegrityException"/>). Without a blob id the file is downloaded straight to <paramref name="pointerPath"/>.
     /// </summary>
     /// <param name="httpClient">The client to download with.</param>
     /// <param name="repoDir">The repository's cache directory.</param>
@@ -212,7 +214,11 @@ internal static class HubCache
         }
         else
         {
-            await ResumableFileDownload.DownloadAsync(httpClient, request(blobPath), cancellationToken).ConfigureAwait(false);
+            var digest = ContentDigest.Sha256(blobId);
+            await ResumableFileDownload.DownloadAsync(
+                httpClient, request(blobPath) with { ExpectedDigest = digest }, cancellationToken).ConfigureAwait(false);
+            if (digest is not null)
+                VerifiedBlobs.Add(blobPath);
         }
 
         LinkOrMove(blobPath, pointerPath, newBlob: !present);
@@ -254,7 +260,8 @@ internal static class HubCache
         if (commit is null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(pointerPath)!);
-            await ResumableFileDownload.DownloadAsync(httpClient, request(url, pointerPath), cancellationToken).ConfigureAwait(false);
+            await ResumableFileDownload.DownloadAsync(
+                httpClient, request(url, pointerPath) with { ExpectedDigest = ContentDigest.Sha256(blobId) }, cancellationToken).ConfigureAwait(false);
             return pointerPath;
         }
 

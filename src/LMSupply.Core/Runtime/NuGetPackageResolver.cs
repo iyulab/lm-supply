@@ -1,5 +1,9 @@
+using System.Diagnostics;
+using System.IO.Compression;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using LMSupply.Download;
 using LMSupply.Json;
 
 namespace LMSupply.Runtime;
@@ -11,6 +15,11 @@ namespace LMSupply.Runtime;
 public sealed class NuGetPackageResolver : IDisposable
 {
     private const string NuGetFlatContainerBase = "https://api.nuget.org/v3-flatcontainer";
+
+    // SemVer 1 packages; every runtime package this library installs is one.
+    private const string NuGetRegistrationBase = "https://api.nuget.org/v3/registration5-semver1";
+
+    private static readonly TimeSpan s_digestLookupTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>The host the package feed is served from.</summary>
     internal static string FeedHost => new Uri(NuGetFlatContainerBase).Host;
@@ -110,6 +119,50 @@ public sealed class NuGetPackageResolver : IDisposable
         var normalizedVersion = version.ToLowerInvariant();
         return $"{NuGetFlatContainerBase}/{normalizedId}/{normalizedVersion}/{normalizedId}.{normalizedVersion}.nupkg";
     }
+
+    /// <summary>
+    /// The hash nuget.org records for a package version in its catalog, which the downloaded package must have. Null when
+    /// it cannot be read; the download then goes by its length alone.
+    /// </summary>
+    internal async Task<ContentDigest?> TryGetPackageDigestAsync(string packageId, string version, CancellationToken cancellationToken)
+    {
+        var url = $"{NuGetRegistrationBase}/{packageId.ToLowerInvariant()}/{version.ToLowerInvariant()}.json";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(s_digestLookupTimeout);
+        try
+        {
+            using var registration = await GetDocumentAsync(url, timeout.Token).ConfigureAwait(false);
+            if (Text(registration, "catalogEntry") is not { } entryUrl)
+                return null;
+
+            using var entry = await GetDocumentAsync(entryUrl, timeout.Token).ConfigureAwait(false);
+            return ContentDigest.FromNuGet(Text(entry, "packageHash"), Text(entry, "packageHashAlgorithm"));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or InvalidOperationException
+                                   || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            Trace.TraceInformation($"[NuGetPackageResolver] No hash for {packageId} {version} ({ex.Message}); the package is checked by length only.");
+            return null;
+        }
+    }
+
+    private async Task<JsonDocument> GetDocumentAsync(string url, CancellationToken cancellationToken)
+    {
+        // The registration documents are gzip-encoded whatever the request accepts.
+        using var response = await _httpClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var plain = response.Content.Headers.ContentEncoding.Contains("gzip")
+            ? new GZipStream(body, CompressionMode.Decompress)
+            : body;
+        return await JsonDocument.ParseAsync(plain, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string? Text(JsonDocument document, string property) =>
+        document.RootElement.ValueKind == JsonValueKind.Object
+        && document.RootElement.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     /// <summary>
     /// Validates that a package exists and returns its latest version.

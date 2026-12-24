@@ -848,10 +848,18 @@ public sealed class HuggingFaceDownloader : IDisposable
         IReadOnlyDictionary<string, string> blobIds,
         CancellationToken cancellationToken)
     {
-        if (target.Commit is not { } commit)
-            return ResumableFileDownload.DownloadAsync(_httpClient, BuildRequest(repoId, filename, destinationPath, revision, subfolder, expectedSize, progress), cancellationToken);
-
         var repoPath = string.IsNullOrEmpty(subfolder) ? filename : $"{subfolder}/{filename}";
+        if (target.Commit is not { } commit)
+        {
+            return ResumableFileDownload.DownloadAsync(
+                _httpClient,
+                BuildRequest(repoId, filename, destinationPath, revision, subfolder, expectedSize, progress) with
+                {
+                    ExpectedDigest = ContentDigest.Sha256(blobIds.GetValueOrDefault(repoPath)),
+                },
+                cancellationToken);
+        }
+
         return HubCache.DownloadAsync(
             _httpClient, target.RepoDir, destinationPath, blobIds.GetValueOrDefault(repoPath), expectedSize,
             destination => BuildRequest(repoId, filename, destination, commit, subfolder, expectedSize, progress),

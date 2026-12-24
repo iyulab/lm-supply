@@ -1222,6 +1222,20 @@ the standard settings apply to all of them at once:
 Model and ONNX runtime downloads retry transient failures (timeouts, 5xx, dropped connections) and resume an
 interrupted file where it stopped.
 
+**A download is checked against the hash its source publishes** as it arrives, and one that does not have it is
+deleted and throws `DownloadIntegrityException` (a `ModelDownloadException`) with the expected and the actual hash:
+
+| Download | Checked against |
+|---|---|
+| Model weights and other large files (Git LFS) from Hugging Face | the SHA-256 in the repository listing |
+| llama-server builds and their CUDA runtime | the SHA-256 GitHub gives the release asset (`LlamaServerAsset.Sha256`) |
+| ONNX Runtime and execution-provider packages | the SHA-512 in nuget.org's catalog |
+
+Small files a repository keeps in Git itself (`config.json`, tokenizer files) are checked by length only, as is a file
+whose source states no hash: a llama.cpp release from before June 2025, or a package whose catalog entry could not be
+read. The check finds a damaged or rewritten download; it cannot find a file replaced at its source together with its
+hash. To run only a build you have examined, pin it (`LlamaServerUpdateOptions.PinnedVersion`).
+
 ### Non-HF Artifacts (runtimes, llama-server builds)
 
 Non-model artifacts — ONNX runtime packages and llama-server builds — are deliberately kept

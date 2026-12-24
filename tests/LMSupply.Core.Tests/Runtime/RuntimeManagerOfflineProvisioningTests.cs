@@ -198,7 +198,7 @@ public sealed class RuntimeManagerOfflineProvisioningTests : IDisposable
 
         version.Should().Be("1.29.0");
         File.Exists(Path.Combine(path, NativeFile(manager))).Should().BeTrue();
-        feed.Requests.Should().OnlyContain(u => u.Contains("/1.29.0/"),
+        feed.Requests.Should().OnlyContain(u => u.Contains("/1.29.0/") || u.EndsWith("/1.29.0.json"),
             "a pinned version is downloaded by name; no version index or 'latest' lookup is made");
         manager.Options.AllowsRuntimeUpdates.Should().BeFalse();
     }
