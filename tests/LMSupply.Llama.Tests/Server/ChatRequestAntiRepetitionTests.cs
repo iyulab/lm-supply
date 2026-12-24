@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using AwesomeAssertions;
 using LMSupply.Llama.Server;
@@ -14,6 +16,19 @@ namespace LMSupply.Llama.Tests.Server;
 /// </summary>
 public class ChatRequestAntiRepetitionTests
 {
+    private sealed class FixedResponseHandler(string body) : HttpMessageHandler
+    {
+        public string? RequestBody { get; private set; }
+        public string? RequestPath { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestPath = request.RequestUri?.AbsolutePath;
+            RequestBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        }
+    }
+
     private static JsonDocument Serialize(ChatCompletionOptions options)
     {
         var request = LlamaServerClient.BuildChatRequest(
@@ -74,6 +89,30 @@ public class ChatRequestAntiRepetitionTests
         using var doc = Serialize(new ChatCompletionOptions { RepeatPenalty = 1.0f });
 
         doc.RootElement.TryGetProperty("repeat_penalty", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void TopK_And_MinP_AtZero_AreSent_BecauseLeavingThemOutMeansTheServersDefaults()
+    {
+        using var doc = Serialize(new ChatCompletionOptions { TopK = 0, MinP = 0 });
+
+        doc.RootElement.GetProperty("top_k").GetInt32().Should().Be(0);
+        doc.RootElement.GetProperty("min_p").GetSingle().Should().Be(0f);
+    }
+
+    [Fact]
+    public async Task ARawCompletion_SendsTheZerosToo()
+    {
+        var handler = new FixedResponseHandler("data: {\"content\":\"\",\"stop\":true,\"stop_type\":\"limit\"}\n\n");
+        var client = new LlamaServerClient("http://localhost:9999", new HttpClient(handler));
+
+        await foreach (var _ in client.GenerateStreamAsync("One,", new CompletionOptions { TopK = 0, MinP = 0 }, TestContext.Current.CancellationToken))
+        {
+        }
+
+        using var doc = JsonDocument.Parse(handler.RequestBody!);
+        doc.RootElement.GetProperty("top_k").GetInt32().Should().Be(0);
+        doc.RootElement.GetProperty("min_p").GetSingle().Should().Be(0f);
     }
 
     [Fact]

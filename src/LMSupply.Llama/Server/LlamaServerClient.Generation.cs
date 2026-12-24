@@ -262,8 +262,9 @@ public sealed partial class LlamaServerClient
             NPredict = options.MaxTokens,
             Temperature = options.Temperature,
             TopP = options.TopP,
-            TopK = options.TopK > 0 ? options.TopK : null,
-            MinP = options.MinP > 0 ? options.MinP : null,
+            // Zero is sent: it turns the filter off, and a field left out is the server's own default (40 and 0.05).
+            TopK = Math.Max(options.TopK, 0),
+            MinP = Math.Max(options.MinP, 0f),
             RepeatPenalty = options.RepeatPenalty != 1.0f ? options.RepeatPenalty : null,
             FrequencyPenalty = options.FrequencyPenalty != 0 ? options.FrequencyPenalty : null,
             PresencePenalty = options.PresencePenalty != 0 ? options.PresencePenalty : null,
@@ -427,8 +428,9 @@ public sealed partial class LlamaServerClient
             MaxTokens = options.MaxTokens,
             Temperature = options.Temperature,
             TopP = options.TopP,
-            TopK = options.TopK > 0 ? options.TopK : null,
-            MinP = options.MinP > 0 ? options.MinP : null,
+            // Zero is sent: it turns the filter off, and a field left out is the server's own default (40 and 0.05).
+            TopK = Math.Max(options.TopK, 0),
+            MinP = Math.Max(options.MinP, 0f),
             RepeatPenalty = options.RepeatPenalty != 1.0f ? options.RepeatPenalty : null,
             FrequencyPenalty = options.FrequencyPenalty != 0 ? options.FrequencyPenalty : null,
             PresencePenalty = options.PresencePenalty != 0 ? options.PresencePenalty : null,
