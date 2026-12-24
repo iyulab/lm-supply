@@ -159,9 +159,13 @@ public sealed class GeneratorArtifactsTests : IDisposable
         first.RepoId.Should().Be(second.RepoId);
         SeedHubGguf(first.RepoId, first.DefaultFile);
         SeedHubGguf(second.RepoId, second.DefaultFile);
-        IReadOnlyList<string> planned;
-        using (var downloader = new GgufModelDownloader(options.CacheDirectory, localFilesOnly: true))
-            planned = downloader.PlanRegistryFiles(first, options.SelectionProvider, options.MaxContextLength);
+        IReadOnlyList<string> Planned()
+        {
+            using var downloader = new GgufModelDownloader(options.CacheDirectory, localFilesOnly: true);
+            return downloader.PlanRegistryFiles(first, options.SelectionProvider, options.MaxContextLength);
+        }
+
+        var planned = Planned();
 
         LocalGenerator.DeleteModel("gguf:gemma4-e4b", options).Should().Be(planned.Count > 0);
 
@@ -170,7 +174,8 @@ public sealed class GeneratorArtifactsTests : IDisposable
         var snapshot = Path.Combine(_dir, "hub", "models--" + first.RepoId.Replace("/", "--"), "snapshots", "main");
         foreach (var file in new[] { first.DefaultFile, second.DefaultFile })
             File.Exists(Path.Combine(snapshot, file)).Should().Be(!planned.Contains(file), file);
-        (await LocalGenerator.IsModelDownloadedAsync("gguf:gemma4-e4b", options, cancellationToken: TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await LocalGenerator.IsModelDownloadedAsync("gguf:gemma4-e4b", options, cancellationToken: TestContext.Current.CancellationToken))
+            .Should().Be(Planned().Count > 0, "a host too small for the default now loads the file that stayed; any other has none");
     }
 
     [Fact]

@@ -15,6 +15,7 @@ namespace LMSupply.Generator.Tests;
 public sealed class LocalGeneratorDescribeTests : IDisposable
 {
     private const long GB = 1_000_000_000L;
+    private const long MB = 1_000_000L;
     private readonly string _cache = Path.Combine(Path.GetTempPath(), "lmsupply-describe-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -31,7 +32,7 @@ public sealed class LocalGeneratorDescribeTests : IDisposable
     [Fact]
     public async Task ARepositoryTheCatalogDoesNotList_IsDescribedFromItsListing()
     {
-        var hub = new FakeHub().Repo("example-org/Some-Model-GGUF", ("Some-Model-Q4_K_M.gguf", 5 * GB), ("Some-Model-Q8_0.gguf", 9 * GB), ("README.md", 2_000));
+        var hub = new FakeHub().Repo("example-org/Some-Model-GGUF", ("Some-Model-Q4_K_M.gguf", 100 * MB), ("Some-Model-Q8_0.gguf", 180 * MB), ("README.md", 2_000));
 
         var probe = await Describe("example-org/Some-Model-GGUF", hub);
 
@@ -40,7 +41,7 @@ public sealed class LocalGeneratorDescribeTests : IDisposable
         probe.Description.DisplayName.Should().Be("Some-Model", "the -GGUF suffix is not part of a model's name");
         probe.Description.License.Should().BeNull("the catalog does not know it, and a licence is never guessed");
         probe.KnownIssues.Should().BeEmpty();
-        new[] { 5 * GB, 9 * GB }.Should().Contain(probe.DownloadBytes, "the file the load picks on this host");
+        new[] { 100 * MB, 180 * MB }.Should().Contain(probe.DownloadBytes, "the file the load picks on this host");
         probe.Judgement.Should().NotBeNull();
         probe.Judgement!.Model.EstimatedSizeBytes.Should().Be(probe.DownloadBytes, "the verdict is for the file the load takes");
     }
