@@ -104,6 +104,24 @@ public class AudioProcessorTests
 
     // --- ComputeLogMelSpectrogram ---
 
+    // Values of the reference implementation's formula (centred frames, reflected edges, Slaney filters) over the same signal,
+    // computed in double precision. Uncentred frames give other values wherever the signal changes.
+    [Theory]
+    [InlineData(80, -0.58507, new[] { 1.2307, 0.4020, -0.1792, -0.3619, -0.5979, -0.1889, 0.3353, -0.5979 })]
+    [InlineData(128, -0.53754, new[] { 1.2108, 1.2704, -0.5489, -0.5489, -0.5489, -0.1173, 0.3538, -0.5489 })]
+    public void ComputeLogMelSpectrogram_MatchesTheReference(int numMelBins, double mean, double[] expected)
+    {
+        (int Mel, int Frame)[] at = [(5, 0), (10, 1), (20, 50), (40, 100), (60, 150), (70, 199), (30, 200), (30, 2999)];
+        var samples = Enumerable.Range(0, 32000).Select(i => i / 16000.0)
+            .Select(t => (float)(0.4 * Math.Sin(2 * Math.PI * (200 * t + 900 * t * t)) + 0.1 * Math.Cos(2 * Math.PI * 3000 * t)))
+            .ToArray();
+
+        var result = AudioProcessor.ComputeLogMelSpectrogram(samples, numMelBins);
+
+        at.Select((x, i) => Math.Abs(result[x.Mel * 3000 + x.Frame] - expected[i])).Should().OnlyContain(difference => difference < 0.002);
+        result.Average(x => (double)x).Should().BeApproximately(mean, 0.0005);
+    }
+
     [Fact]
     public void ComputeLogMelSpectrogram_SilentAudio_ShouldReturnCorrectShape()
     {

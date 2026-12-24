@@ -1,6 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Numerics;
-using MathNet.Numerics.IntegralTransforms;
+using System.Numerics.Tensors;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using NLayer.NAudioSupport;
@@ -277,69 +277,86 @@ internal static class AudioProcessor
     /// <returns>Log-mel spectrogram tensor [1, numMelBins, 3000].</returns>
     public static float[] ComputeLogMelSpectrogram(float[] samples, int numMelBins = 80)
     {
-        // Pad to 30 seconds if needed
         samples = PadOrTruncate(samples);
 
-        // Compute STFT
-        const int nFft = 400;
-        const int hopLength = HopLength;
         const int numFrames = 3000; // 30 seconds * 16000 / 160
+        const int numFreqBins = NFft / 2 + 1;
+        var (cosines, sines) = s_windowedDft.Value;
+        var melFilters = s_melFilters.GetOrAdd(numMelBins, static bins => CreateMelFilterBank(NFft, bins, WhisperSampleRate));
 
-        var stft = ComputeStft(samples, nFft, hopLength, numFrames);
-
-        // Convert to mel spectrogram
-        var melFilters = CreateMelFilterBank(nFft, numMelBins, WhisperSampleRate);
-        var melSpec = ApplyMelFilters(stft, melFilters, numMelBins, numFrames);
-
-        // Convert to log scale
         var logMelSpec = new float[numMelBins * numFrames];
-        for (int i = 0; i < logMelSpec.Length; i++)
+        var padded = PadReflected(samples, NFft / 2);
+        Span<float> power = stackalloc float[numFreqBins];
+        var maxVal = float.NegativeInfinity;
+        for (var t = 0; t < numFrames; t++)
         {
-            logMelSpec[i] = MathF.Log10(MathF.Max(melSpec[i], 1e-10f));
+            // Centred on t * hop, as the reference frames it.
+            var frame = padded.AsSpan(t * HopLength, NFft);
+            if (frame.ContainsAnyExcept(0f))
+            {
+                for (var k = 0; k < numFreqBins; k++)
+                {
+                    var re = TensorPrimitives.Dot(frame, cosines.AsSpan(k * NFft, NFft));
+                    var im = TensorPrimitives.Dot(frame, sines.AsSpan(k * NFft, NFft));
+                    power[k] = re * re + im * im;
+                }
+            }
+            else
+            {
+                power.Clear(); // the padding after a short recording
+            }
+
+            for (var m = 0; m < numMelBins; m++)
+            {
+                var mel = TensorPrimitives.Dot(power, melFilters.AsSpan(m * numFreqBins, numFreqBins));
+                var logMel = MathF.Log10(MathF.Max(mel, 1e-10f));
+                maxVal = MathF.Max(maxVal, logMel);
+                logMelSpec[m * numFrames + t] = logMel;
+            }
         }
 
-        // Normalize
-        var maxVal = logMelSpec.Max();
-        var minValBefore = logMelSpec.Min();
-        for (int i = 0; i < logMelSpec.Length; i++)
-        {
-            logMelSpec[i] = MathF.Max(logMelSpec[i], maxVal - 8.0f);
-            logMelSpec[i] = (logMelSpec[i] + 4.0f) / 4.0f;
-        }
-
-        // Debug: Log mel spectrogram statistics
+        for (var i = 0; i < logMelSpec.Length; i++)
+            logMelSpec[i] = (MathF.Max(logMelSpec[i], maxVal - 8.0f) + 4.0f) / 4.0f;
 
         return logMelSpec;
     }
 
-    private static float[] ComputeStft(float[] samples, int nFft, int hopLength, int numFrames)
+    private const int NFft = 400;
+
+    // [bin * NFft + sample], the Hann window already applied. A dot product with each of the 201 bins is cheaper than a
+    // general FFT here: 400 is not a power of two, and the products vectorize.
+    private static readonly Lazy<(float[] Cosines, float[] Sines)> s_windowedDft = new(static () =>
     {
-        var window = CreateHannWindow(nFft);
-        var stft = new float[(nFft / 2 + 1) * numFrames];
-        var fftBuffer = new Complex[nFft];
-
-        for (int frame = 0; frame < numFrames; frame++)
+        var window = CreateHannWindow(NFft);
+        var cosines = new float[(NFft / 2 + 1) * NFft];
+        var sines = new float[cosines.Length];
+        for (var k = 0; k <= NFft / 2; k++)
         {
-            var start = frame * hopLength;
-
-            for (int i = 0; i < nFft; i++)
+            for (var n = 0; n < NFft; n++)
             {
-                float sample = (start + i < samples.Length) ? samples[start + i] * window[i] : 0f;
-                fftBuffer[i] = new Complex(sample, 0);
-            }
-
-            Fourier.Forward(fftBuffer, FourierOptions.NoScaling);
-
-            // Whisper expects power spectrum: |STFT|² = magnitude squared
-            for (int k = 0; k <= nFft / 2; k++)
-            {
-                var re = (float)fftBuffer[k].Real;
-                var im = (float)fftBuffer[k].Imaginary;
-                stft[k * numFrames + frame] = re * re + im * im;
+                var (sin, cos) = Math.SinCos(2 * Math.PI * (k * n % NFft) / NFft);
+                cosines[k * NFft + n] = (float)(window[n] * cos);
+                sines[k * NFft + n] = (float)(window[n] * sin);
             }
         }
 
-        return stft;
+        return (cosines, sines);
+    });
+
+    // By the number of mel bins (80 or 128); [mel * bins + bin].
+    private static readonly ConcurrentDictionary<int, float[]> s_melFilters = new();
+
+    private static float[] PadReflected(float[] samples, int count)
+    {
+        var padded = new float[samples.Length + 2 * count];
+        samples.CopyTo(padded, count);
+        for (var i = 1; i <= count; i++)
+        {
+            padded[count - i] = samples[i];
+            padded[count + samples.Length - 1 + i] = samples[samples.Length - 1 - i];
+        }
+
+        return padded;
     }
 
     private static float[] CreateHannWindow(int length)
@@ -352,9 +369,10 @@ internal static class AudioProcessor
         return window;
     }
 
-    private static float[,] CreateMelFilterBank(int nFft, int numMelBins, int sampleRate)
+    private static float[] CreateMelFilterBank(int nFft, int numMelBins, int sampleRate)
     {
-        var melFilters = new float[numMelBins, nFft / 2 + 1];
+        var numFreqBins = nFft / 2 + 1;
+        var melFilters = new float[numMelBins * numFreqBins];
 
         var fMin = 0f;
         var fMax = sampleRate / 2f;
@@ -379,11 +397,11 @@ internal static class AudioProcessor
             {
                 if (fftFreqs[k] >= melPoints[m] && fftFreqs[k] <= melPoints[m + 1])
                 {
-                    melFilters[m, k] = (fftFreqs[k] - melPoints[m]) / (melPoints[m + 1] - melPoints[m]);
+                    melFilters[m * numFreqBins + k] = (fftFreqs[k] - melPoints[m]) / (melPoints[m + 1] - melPoints[m]);
                 }
                 else if (fftFreqs[k] >= melPoints[m + 1] && fftFreqs[k] <= melPoints[m + 2])
                 {
-                    melFilters[m, k] = (melPoints[m + 2] - fftFreqs[k]) / (melPoints[m + 2] - melPoints[m + 1]);
+                    melFilters[m * numFreqBins + k] = (melPoints[m + 2] - fftFreqs[k]) / (melPoints[m + 2] - melPoints[m + 1]);
                 }
             }
         }
@@ -396,32 +414,11 @@ internal static class AudioProcessor
             float enorm = 2.0f / (melPoints[m + 2] - melPoints[m]);
             for (int k = 0; k < fftFreqs.Length; k++)
             {
-                melFilters[m, k] *= enorm;
+                melFilters[m * numFreqBins + k] *= enorm;
             }
         }
 
         return melFilters;
-    }
-
-    private static float[] ApplyMelFilters(float[] stft, float[,] melFilters, int numMelBins, int numFrames)
-    {
-        var numFreqBins = stft.Length / numFrames;
-        var melSpec = new float[numMelBins * numFrames];
-
-        for (int m = 0; m < numMelBins; m++)
-        {
-            for (int t = 0; t < numFrames; t++)
-            {
-                float sum = 0;
-                for (int k = 0; k < numFreqBins; k++)
-                {
-                    sum += melFilters[m, k] * stft[k * numFrames + t];
-                }
-                melSpec[m * numFrames + t] = sum;
-            }
-        }
-
-        return melSpec;
     }
 
     // Slaney mel scale (librosa default, used by OpenAI Whisper)
