@@ -53,7 +53,13 @@ public sealed class RecoverableOnnxSession : IDisposable
         public SemaphoreSlim Gate { get; } = new(1, 1);
         public IReadOnlyList<string> ActiveProviders { get; }
         public bool IsGpuActive { get; }
+
+        /// <summary>How many runs have taken the gate: a change tells a waiting run that the queue moves.</summary>
+        public int Runs;
     }
+
+    // How often a run that waits for the gate looks whether the session was replaced meanwhile.
+    private static readonly TimeSpan QueuePoll = TimeSpan.FromMilliseconds(100);
 
     private volatile SessionHandle _handle;
     private readonly ExecutionProvider _requestedProvider;
@@ -67,7 +73,10 @@ public sealed class RecoverableOnnxSession : IDisposable
     private readonly HashSet<ExecutionProvider> _attemptedProviders = new();
     private readonly List<SessionHandle> _abandonedHandles = new();
     private readonly object _recoveryGate = new();
-    private bool _disposed;
+    private volatile bool _disposed;
+
+    /// <summary>Stands in for the session factory in tests of what happens after a replacement.</summary>
+    internal Func<SessionCreationResult>? ReplacementFactory { get; init; }
 
     /// <summary>
     /// Wraps an already-created session.
@@ -152,7 +161,7 @@ public sealed class RecoverableOnnxSession : IDisposable
     /// <param name="work">Receives the session and per-run options; must call <c>session.Run(..., runOptions)</c>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public T Run<T>(Func<InferenceSession, RunOptions, T> work, CancellationToken cancellationToken = default)
-        => RunInternal(work, allowRetry: true, cancellationToken);
+        => RunInternal(work, allowRetry: true, onAcquired: null, waitBound: null, cancellationToken);
 
     /// <summary>
     /// Runs <paramref name="work"/> under <see cref="CancellableInference"/>'s bound as well as
@@ -162,32 +171,58 @@ public sealed class RecoverableOnnxSession : IDisposable
     /// <paramref name="timeout"/>: the default bound is for a GPU kernel that hangs while it initializes, and on a CPU it
     /// would end a large model that is slow but working.
     /// </summary>
+    /// <remarks>
+    /// The bound covers one run, from the moment it has the session to itself. A run that waits for others is ended only
+    /// when the one in front of it stays past the bound and no other provider took over.
+    /// </remarks>
     public async Task<T> RunWithRecoveryAsync<T>(
         Func<InferenceSession, RunOptions, T> work,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
+        SessionHandle? ranOn = null;
         try
         {
-            return await CancellableInference.RunAsync(() => Run(work, cancellationToken), cancellationToken, BoundFor(IsGpuActive, timeout));
+            return await RunBoundedAsync();
         }
-        catch (InferenceTimeoutException ex) when (TryRecoverAfterTimeout(ex))
+        catch (InferenceTimeoutException ex) when (TryReplaceAfterTimeout(ex, Volatile.Read(ref ranOn)))
         {
-            return await CancellableInference.RunAsync(() => Run(work, cancellationToken), cancellationToken, BoundFor(IsGpuActive, timeout));
+            return await RunBoundedAsync();
         }
+
+        Task<T> RunBoundedAsync() => CancellableInference.RunAsync(
+            startBound => RunInternal(
+                work,
+                allowRetry: true,
+                onAcquired: handle =>
+                {
+                    Volatile.Write(ref ranOn, handle);
+                    startBound(BoundFor(handle.IsGpuActive, timeout));
+                },
+                waitBound: handle => BoundFor(handle.IsGpuActive, timeout),
+                cancellationToken),
+            Timeout.InfiniteTimeSpan,
+            cancellationToken);
     }
 
     internal static TimeSpan BoundFor(bool isGpuActive, TimeSpan? requested) =>
         requested ?? (isGpuActive ? CancellableInference.DefaultTimeout : Timeout.InfiniteTimeSpan);
 
-    private T RunInternal<T>(Func<InferenceSession, RunOptions, T> work, bool allowRetry, CancellationToken cancellationToken)
+    private T RunInternal<T>(
+        Func<InferenceSession, RunOptions, T> work,
+        bool allowRetry,
+        Action<SessionHandle>? onAcquired,
+        Func<SessionHandle, TimeSpan>? waitBound,
+        CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var handle = AcquireCurrentHandle(cancellationToken);
+        var handle = AcquireCurrentHandle(onAcquired, waitBound, cancellationToken);
         OnnxRuntimeException? crash;
         try
         {
+            onAcquired?.Invoke(handle);
+
             // Terminate is checked between operators; it cannot preempt a hang inside a single
             // kernel (e.g. a cold GPU kernel init) — that is what RunWithRecoveryAsync's bound is for.
             using var runOptions = new RunOptions();
@@ -220,7 +255,7 @@ public sealed class RecoverableOnnxSession : IDisposable
         {
             // Retry exactly once on the replacement session (allowRetry: false prevents
             // runaway recursion if the next provider also fails on the same input).
-            return RunInternal(work, allowRetry: false, cancellationToken);
+            return RunInternal(work, allowRetry: false, onAcquired, waitBound, cancellationToken);
         }
 
         ExceptionDispatchInfo.Throw(crash);
@@ -232,12 +267,38 @@ public sealed class RecoverableOnnxSession : IDisposable
     /// on the old gate, re-dispatches onto the current one rather than running on the abandoned
     /// session. If a sibling session blacklisted the provider this handle is on, moves off it first.
     /// </summary>
-    private SessionHandle AcquireCurrentHandle(CancellationToken cancellationToken)
+    /// <remarks>
+    /// A replaced handle may never release its gate (its run hangs in native code), so the wait looks up from time to time
+    /// instead of blocking on it. With <paramref name="waitBound"/>, a wait in which the same run stayed in front for that
+    /// long ends with <see cref="InferenceTimeoutException"/>: that run is stuck and nothing replaced its session.
+    /// </remarks>
+    private SessionHandle AcquireCurrentHandle(
+        Action<SessionHandle>? onAcquired, Func<SessionHandle, TimeSpan>? waitBound, CancellationToken cancellationToken)
     {
+        SessionHandle? waitedOn = null;
+        var runInFront = 0;
+        var since = 0L;
         while (true)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             var handle = _handle;
-            handle.Gate.Wait(cancellationToken);
+            if (!handle.Gate.Wait(QueuePoll, cancellationToken))
+            {
+                var run = Volatile.Read(ref handle.Runs);
+                if (!ReferenceEquals(handle, waitedOn) || run != runInFront)
+                {
+                    (waitedOn, runInFront, since) = (handle, run, Stopwatch.GetTimestamp());
+                }
+                else if (waitBound?.Invoke(handle) is { } bound && bound != Timeout.InfiniteTimeSpan
+                    && Stopwatch.GetElapsedTime(since) >= bound)
+                {
+                    onAcquired?.Invoke(handle);
+                    throw new InferenceTimeoutException(bound);
+                }
+
+                continue;
+            }
+
             if (!ReferenceEquals(handle, _handle))
             {
                 handle.Gate.Release();
@@ -250,6 +311,7 @@ public sealed class RecoverableOnnxSession : IDisposable
                 continue;
             }
 
+            Interlocked.Increment(ref handle.Runs);
             return handle;
         }
     }
@@ -348,7 +410,9 @@ public sealed class RecoverableOnnxSession : IDisposable
     /// should retry once; false when CPU was requested, CPU is already active, the provider was
     /// already tried, or session recreation failed.
     /// </summary>
-    public bool TryRecoverAfterTimeout(InferenceTimeoutException ex)
+    public bool TryRecoverAfterTimeout(InferenceTimeoutException ex) => TryReplaceAfterTimeout(ex, timedOutOn: null);
+
+    private bool TryReplaceAfterTimeout(InferenceTimeoutException ex, SessionHandle? timedOutOn)
     {
         if (_requestedProvider == ExecutionProvider.Cpu)
             return false;
@@ -356,6 +420,9 @@ public sealed class RecoverableOnnxSession : IDisposable
         lock (_recoveryGate)
         {
             var stale = _handle;
+            if (timedOutOn is not null && !ReferenceEquals(timedOutOn, stale))
+                return true;   // another run's recovery already replaced it — retry on the current handle
+
             var failedProvider = MapActiveToProvider(stale.ActiveProviders);
             if (failedProvider is null or ExecutionProvider.Cpu)
                 return false;   // nothing below CPU to fall back to
@@ -387,7 +454,7 @@ public sealed class RecoverableOnnxSession : IDisposable
         try
         {
             var skip = _blacklist.ToArray();
-            var result = OnnxSessionFactory.CreateWithInfoAsync(
+            var result = ReplacementFactory?.Invoke() ?? OnnxSessionFactory.CreateWithInfoAsync(
                 _modelPath,
                 ExecutionProvider.Auto,
                 skip,

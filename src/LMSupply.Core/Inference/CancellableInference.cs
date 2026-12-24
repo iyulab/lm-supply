@@ -50,21 +50,49 @@ public static class CancellableInference
     /// <returns>The inference result.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled before completion.</exception>
     /// <exception cref="InferenceTimeoutException">Thrown when the timeout elapses without the caller having cancelled.</exception>
-    public static async Task<T> RunAsync<T>(Func<T> work, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    public static Task<T> RunAsync<T>(Func<T> work, CancellationToken cancellationToken, TimeSpan? timeout = null) =>
+        RunAsync(_ => work(), timeout ?? DefaultTimeout, cancellationToken);
+
+    /// <summary>
+    /// As the overload above, for work that knows when the native call begins: it receives an action that starts the
+    /// bound from that moment, so the time it queued before is not part of it. Until the action is called only
+    /// <paramref name="initialBound"/> applies; calling it again starts the bound anew.
+    /// </summary>
+    internal static async Task<T> RunAsync<T>(
+        Func<Action<TimeSpan>, T> work, TimeSpan initialBound, CancellationToken cancellationToken)
     {
-        var effectiveTimeout = timeout ?? DefaultTimeout;
+        var bound = initialBound;
+        var gate = new object();
+        var finished = false;
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(effectiveTimeout);
+        timeoutCts.CancelAfter(initialBound);
+
+        void StartBound(TimeSpan value)
+        {
+            // Work the caller has already left may still get here; its source is disposed by then.
+            lock (gate)
+            {
+                if (finished)
+                    return;
+                bound = value;
+                timeoutCts.CancelAfter(value);
+            }
+        }
 
         try
         {
-            return await Task.Run(work, cancellationToken).WaitAsync(timeoutCts.Token);
+            return await Task.Run(() => work(StartBound), cancellationToken).WaitAsync(timeoutCts.Token);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             // timeoutCts fired, and it wasn't because the caller's own token was cancelled --
             // the timeout itself elapsed.
-            throw new InferenceTimeoutException(effectiveTimeout);
+            throw new InferenceTimeoutException(bound);
+        }
+        finally
+        {
+            lock (gate)
+                finished = true;
         }
     }
 }

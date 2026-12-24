@@ -178,7 +178,7 @@ internal sealed class OnnxInferenceEngine : IDisposable
     /// cooperatively via <see cref="RunOptions.Terminate"/> (best-effort — honored only between
     /// operators, so an intra-kernel hang such as a cold GPU kernel init may not be preempted).
     /// </param>
-    public float[] RunInference(long[] inputIds, long[] attentionMask, CancellationToken cancellationToken = default)
+    public Task<float[]> RunInferenceAsync(long[] inputIds, long[] attentionMask, CancellationToken cancellationToken = default)
     {
         int seqLength = inputIds.Length;
 
@@ -198,12 +198,12 @@ internal sealed class OnnxInferenceEngine : IDisposable
             inputs.Add(NamedOnnxValue.CreateFromTensor("token_type_ids", tokenTypeIdsTensor));
         }
 
-        return _session.Run((session, runOptions) =>
+        return _session.RunWithRecoveryAsync((session, runOptions) =>
         {
             using var results = session.Run(inputs, [_outputName], runOptions);
             // Output shape: [1, seqLength, hiddenSize], row-major.
             return Flatten(results[0].AsTensor<float>(), seqLength * HiddenSize);
-        }, cancellationToken);
+        }, cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -212,7 +212,7 @@ internal sealed class OnnxInferenceEngine : IDisposable
     /// positions are 0 in the mask). Returns the token embeddings as one row-major
     /// <c>[batch, sequenceLength, hiddenSize]</c> array.
     /// </summary>
-    public float[] RunBatchInference(long[,] inputIds, long[,] attentionMask, CancellationToken cancellationToken = default)
+    public Task<float[]> RunBatchInferenceAsync(long[,] inputIds, long[,] attentionMask, CancellationToken cancellationToken = default)
     {
         int batch = inputIds.GetLength(0);
         int seqLength = inputIds.GetLength(1);
@@ -227,11 +227,11 @@ internal sealed class OnnxInferenceEngine : IDisposable
         if (_hasTokenTypeIds)
             inputs.Add(NamedOnnxValue.CreateFromTensor("token_type_ids", new DenseTensor<long>(new long[batch * seqLength], shape)));
 
-        return _session.Run((session, runOptions) =>
+        return _session.RunWithRecoveryAsync((session, runOptions) =>
         {
             using var results = session.Run(inputs, [_outputName], runOptions);
             return Flatten(results[0].AsTensor<float>(), batch * seqLength * HiddenSize);
-        }, cancellationToken);
+        }, cancellationToken: cancellationToken);
     }
 
     private static long[] Copy(long[,] values)

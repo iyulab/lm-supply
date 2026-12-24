@@ -304,6 +304,126 @@ public class RecoverableOnnxSessionTests
         encoder.Blacklist.Contains(ExecutionProvider.CoreML).Should().BeTrue();
     }
 
+    // Runs of one session queue. The bound is for a kernel that hangs, so a run that only waited its turn keeps the GPU.
+    [Fact]
+    public async Task RunWithRecovery_RunsThatQueueLongerThanTheBound_AllFinishOnTheGpu()
+    {
+        using var runtime = BundledRuntime.Absent();
+        var ct = TestContext.Current.CancellationToken;
+        using var session = Create(ExecutionProvider.Auto, "CoreMLExecutionProvider", "CPUExecutionProvider");
+
+        var runs = Enumerable.Range(0, 5).Select(i => session.RunWithRecoveryAsync((_, _) =>
+        {
+            Thread.Sleep(400);
+            return i;
+        }, TimeSpan.FromSeconds(1.5), ct)).ToArray();
+
+        (await Task.WhenAll(runs)).Should().Equal(0, 1, 2, 3, 4);
+        session.IsGpuActive.Should().BeTrue();
+        session.Blacklist.Contains(ExecutionProvider.CoreML).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RunWithRecovery_TheRunInFrontHangs_TheQueueMovesToTheReplacementWithIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var release = new ManualResetEventSlim(false);
+        using var entered = new ManualResetEventSlim(false);
+        var replacements = 0;
+        var session = new RecoverableOnnxSession(null!, ["CoreMLExecutionProvider", "CPUExecutionProvider"], true,
+            ExecutionProvider.Auto, "/nonexistent/queue.onnx", logPrefix: "[Queue]")
+        {
+            ReplacementFactory = () =>
+            {
+                Interlocked.Increment(ref replacements);
+                return new SessionCreationResult
+                {
+                    Session = null!,
+                    RequestedProvider = ExecutionProvider.Auto,
+                    ActiveProviders = ["CPUExecutionProvider"],
+                };
+            },
+        };
+        try
+        {
+            var hangsOnce = 0;
+            var first = session.RunWithRecoveryAsync((_, _) =>
+            {
+                if (Interlocked.Exchange(ref hangsOnce, 1) == 0)
+                {
+                    entered.Set();
+                    release.Wait(TimeSpan.FromSeconds(30), ct);
+                }
+
+                return "first";
+            }, TimeSpan.FromSeconds(1), ct);
+            entered.Wait(TimeSpan.FromSeconds(10), ct).Should().BeTrue();
+            var queued = Enumerable.Range(0, 3).Select(i => session.RunWithRecoveryAsync((_, _) => $"queued {i}", TimeSpan.FromSeconds(1), ct)).ToArray();
+
+            (await first.WaitAsync(TimeSpan.FromSeconds(20), ct)).Should().Be("first");
+            (await Task.WhenAll(queued).WaitAsync(TimeSpan.FromSeconds(20), ct)).Should().Equal("queued 0", "queued 1", "queued 2");
+            session.IsGpuActive.Should().BeFalse();
+            replacements.Should().Be(1, "one hang moves the session down one provider, however many runs waited behind it");
+        }
+        finally
+        {
+            release.Set();
+            session.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task RunWithRecovery_TheRunInFrontHangs_AndNothingReplacesTheSession_AQueuedRunEndsToo()
+    {
+        using var runtime = BundledRuntime.Absent();
+        var ct = TestContext.Current.CancellationToken;
+        using var release = new ManualResetEventSlim(false);
+        using var entered = new ManualResetEventSlim(false);
+        using var session = Create(ExecutionProvider.Auto, "CoreMLExecutionProvider", "CPUExecutionProvider");
+        try
+        {
+            var first = session.RunWithRecoveryAsync((_, _) =>
+            {
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(30), ct);
+                return 0;
+            }, TimeSpan.FromSeconds(1), ct);
+            entered.Wait(TimeSpan.FromSeconds(10), ct).Should().BeTrue();
+            var queued = session.RunWithRecoveryAsync((_, _) => 1, TimeSpan.FromSeconds(1), ct);
+
+            await FluentActions.Awaiting(() => first.WaitAsync(TimeSpan.FromSeconds(20), ct)).Should().ThrowAsync<InferenceTimeoutException>();
+            await FluentActions.Awaiting(() => queued.WaitAsync(TimeSpan.FromSeconds(20), ct)).Should().ThrowAsync<InferenceTimeoutException>();
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public async Task RunWithRecovery_CancelledWhileQueued_EndsAtOnce()
+    {
+        using var runtime = BundledRuntime.Absent();
+        var ct = TestContext.Current.CancellationToken;
+        using var release = new ManualResetEventSlim(false);
+        using var entered = new ManualResetEventSlim(false);
+        using var cancel = new CancellationTokenSource();
+        using var session = Create(ExecutionProvider.Cpu, "CPUExecutionProvider");
+        var first = session.RunWithRecoveryAsync((_, _) =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(30), ct);
+            return 0;
+        }, cancellationToken: ct);
+        entered.Wait(TimeSpan.FromSeconds(10), ct).Should().BeTrue();
+        var ran = false;
+        var queued = session.RunWithRecoveryAsync((_, _) => ran = true, cancellationToken: cancel.Token);
+
+        await cancel.CancelAsync();
+
+        await FluentActions.Awaiting(() => queued.WaitAsync(TimeSpan.FromSeconds(10), ct)).Should().ThrowAsync<OperationCanceledException>();
+        release.Set();
+        (await first).Should().Be(0);
+        ran.Should().BeFalse();
+    }
+
     [Fact]
     public void PrivateBlacklist_IsPerSession_ByDefault()
     {

@@ -84,24 +84,6 @@ internal sealed class EmbeddingModel : IEmbeddingModel
         _weights = modelPath is null ? null : WeightsFingerprint.ForLoaded(modelPath);
     }
 
-    /// <summary>
-    /// Runs <paramref name="work"/> under <see cref="CancellableInference"/>'s bound. If the bound
-    /// elapses while a GPU provider is active, the engine is moved to the next provider in its
-    /// fallback chain (same chain a run-time provider crash uses) and the work is retried exactly
-    /// once. A timeout on CPU, or a second timeout after recovery, surfaces unchanged.
-    /// </summary>
-    private async Task<T> RunWithTimeoutRecoveryAsync<T>(Func<T> work, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await CancellableInference.RunAsync(work, cancellationToken);
-        }
-        catch (InferenceTimeoutException ex) when (_engine.TryRecoverAfterTimeout(ex))
-        {
-            return await CancellableInference.RunAsync(work, cancellationToken);
-        }
-    }
-
     public async ValueTask<float[]> EmbedRawAsync(string text, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -109,11 +91,9 @@ internal sealed class EmbeddingModel : IEmbeddingModel
         // Tokenize
         var encoded = _tokenizer.EncodeSequence(text, _options.MaxSequenceLength ?? EmbedderOptions.DefaultMaxSequenceLength);
 
-        // Run inference. CancellableInference guarantees control returns to the caller if the
-        // token is cancelled, even when the native ONNX call (e.g. a cold GPU kernel init) ignores it.
-        var tokenEmbeddings = await RunWithTimeoutRecoveryAsync(
-            () => _engine.RunInference(encoded.InputIds, encoded.AttentionMask, cancellationToken),
-            cancellationToken);
+        // Control returns to the caller if the token is cancelled, even when the native ONNX call
+        // (e.g. a cold GPU kernel init) ignores it.
+        var tokenEmbeddings = await _engine.RunInferenceAsync(encoded.InputIds, encoded.AttentionMask, cancellationToken);
 
         // Pool to sentence embedding using pooled buffer
         int seqLength = encoded.InputIds.Length;
@@ -163,9 +143,7 @@ internal sealed class EmbeddingModel : IEmbeddingModel
             var masks = encoded.GetAttentionMasksJagged();
             int seqLength = encoded.SequenceLength;
 
-            var tokenEmbeddings = await RunWithTimeoutRecoveryAsync(
-                () => _engine.RunBatchInference(encoded.InputIds, encoded.AttentionMask, cancellationToken),
-                cancellationToken);
+            var tokenEmbeddings = await _engine.RunBatchInferenceAsync(encoded.InputIds, encoded.AttentionMask, cancellationToken);
 
             int itemSize = seqLength * hiddenDim;
             for (int g = 0; g < group.Length; g++)
