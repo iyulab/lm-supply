@@ -524,18 +524,23 @@ The registry centers on the Gemma 4 and Qwen3 series. `gguf:auto` (and `"default
 
 ### Transcriber (Whisper, Parakeet)
 
-| Alias | Model | Params | Size | WER | Best For |
+| Alias | Model | Params | Size | WER (published) | Best For |
 |-------|-------|--------|------|-----|----------|
 | `entry` | Whisper Tiny | 39M | ~150MB | 7.6% | Ultra-fast transcription |
 | `default` (`basic`) | Whisper Base | 74M | ~290MB | 5.0% | Balanced speed/quality |
 | `balanced` | Whisper Small | 244M | ~970MB | 3.4% | Higher accuracy |
-| `medium` | Whisper Medium.en | 769M | ~3GB | 2.9% | English, word-level timestamps |
-| `frontier` | Whisper Large V3 | 1.5B | ~6GB | 2.5% | Best accuracy |
-| `turbo` (`advanced`) | Whisper Large V3 Turbo | 809M | ~3.2GB | 2.7% | Near-V3 quality, much faster |
-| `distil` | Distil-Whisper Large V3 | 756M | ~3GB | 2.8% | Fast distilled model, English |
+| `medium` | Whisper Medium.en | 769M | ~3GB | 3.1% | English, word-level timestamps |
+| `frontier` | Whisper Large V3 | 1.5B | ~6GB | — | Best accuracy |
+| `turbo` (`advanced`) | Whisper Large V3 Turbo | 809M | ~3.2GB | — | Near-V3 quality, much faster |
+| `distil` | Distil-Whisper Large V3 | 756M | ~3GB | — | Fast distilled model, English |
 | `turbo-ko` | Whisper Large V3 Turbo (Korean fine-tune) | 809M | ~3.2GB | — | Korean speech |
-| `english` | Whisper Base.en | 74M | ~290MB | 4.3% | English-optimized |
+| `english` | Whisper Base.en | 74M | ~290MB | 4.2% | English-optimized |
 | `parakeet-tdt` | NVIDIA Parakeet TDT 0.6B v3 (int8, not Whisper) | 600M | ~670MB | — | Fast CPU transcription, 25 European languages; no translation |
+
+WER is the word error rate on LibriSpeech test-clean (read English speech) that the
+[Whisper paper](https://arxiv.org/abs/2212.04356) reports for the original weights with greedy decoding, which is how this
+package decodes. It says nothing about other languages, and the quantized export a load downloads is not the one the paper
+measured. A dash means the model's authors published no such figure.
 
 ### Synthesizer (Piper TTS)
 

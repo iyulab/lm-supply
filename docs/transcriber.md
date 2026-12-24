@@ -40,15 +40,20 @@ dotnet add package LMSupply.Transcriber
 
 ## Available Models
 
-| Alias | Model | Parameters | Size | WER | Description |
+| Alias | Model | Parameters | Size | WER (published) | Description |
 |-------|-------|------------|------|-----|-------------|
 | `entry` | Whisper Tiny | 39M | ~150MB | 7.6% | Ultra-fast, lowest accuracy |
 | `default` | Whisper Base | 74M | ~290MB | 5.0% | Balanced speed and accuracy |
 | `balanced` | Whisper Small | 244M | ~970MB | 3.4% | Higher accuracy |
-| `medium` | Whisper Medium | 769M | ~3GB | 2.9% | High quality |
-| `frontier` | Whisper Large V3 | 1.5B | ~6GB | 2.5% | Highest accuracy |
-| `english` | Whisper Base.en | 74M | ~290MB | 4.3% | Optimized for English |
-| `parakeet-tdt` | Parakeet TDT 0.6B v3 (int8, NVIDIA/istupakov ONNX) | 600M | ~670MB | n/a | Conformer + Token-and-Duration Transducer, 25 European languages. No 30 s window, no autoregressive text decoder (no runaway repetition), no translation, no language-id output (`Language` is `"und"` unless hinted). Opt-in by alias only — `auto` never selects it |
+| `medium` | Whisper Medium | 769M | ~3GB | 3.1% | High quality |
+| `frontier` | Whisper Large V3 | 1.5B | ~6GB | — | Highest accuracy |
+| `english` | Whisper Base.en | 74M | ~290MB | 4.2% | Optimized for English |
+| `parakeet-tdt` | Parakeet TDT 0.6B v3 (int8, NVIDIA/istupakov ONNX) | 600M | ~670MB | — | Conformer + Token-and-Duration Transducer, 25 European languages. No 30 s window, no autoregressive text decoder (no runaway repetition), no translation, no language-id output (`Language` is `"und"` unless hinted). Opt-in by alias only — `auto` never selects it |
+
+WER is the word error rate on LibriSpeech test-clean (read English speech) that the
+[Whisper paper](https://arxiv.org/abs/2212.04356) reports for the original weights with greedy decoding, which is how this
+package decodes. It says nothing about other languages, and the quantized export a load downloads is not the one the paper
+measured. A dash means the model's authors published no such figure.
 
 ## API Usage
 
@@ -476,7 +481,7 @@ foreach (var model in LocalTranscriber.GetAllModels())
 {
     Console.WriteLine($"{model.AliasName}: {model.DisplayName}");
     Console.WriteLine($"  Parameters: {model.ParametersM}M");
-    Console.WriteLine($"  WER: {model.WerLibriSpeech}%");
+    Console.WriteLine($"  Published WER: {model.WerLibriSpeech?.ToString() ?? "none"}");
     Console.WriteLine($"  Multilingual: {model.IsMultilingual}");
 }
 ```

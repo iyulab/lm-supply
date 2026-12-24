@@ -49,7 +49,10 @@ public sealed class TranscriberModelInfo : IModelInfoBase, IModelMemoryInfo
     public long SizeBytes { get; init; }
 
     /// <summary>
-    /// Gets or sets the Word Error Rate (WER) on LibriSpeech test-clean.
+    /// Gets or sets the published word error rate, in percent, on LibriSpeech test-clean (read English speech): the
+    /// greedy-decoding figure of the Whisper paper (arXiv 2212.04356, appendix "English Transcription") for the original
+    /// weights. It is <b>not</b> a measurement of the quantized export a load downloads. <c>null</c> when the model's authors
+    /// published no such figure.
     /// </summary>
     public float? WerLibriSpeech { get; init; }
 

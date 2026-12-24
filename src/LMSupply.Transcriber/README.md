@@ -34,15 +34,20 @@ Console.WriteLine($"Duration: {result.DurationSeconds}s");
 
 ## Available Models
 
-| Alias | Model | Size | WER | Description |
+| Alias | Model | Size | WER (published) | Description |
 |-------|-------|------|-----|-------------|
 | `entry` | Whisper Tiny | ~150MB | 7.6% | Ultra-fast |
 | `default` | Whisper Base | ~290MB | 5.0% | Balanced |
 | `balanced` | Whisper Small | ~970MB | 3.4% | Higher accuracy |
-| `medium` | Whisper Medium | ~3GB | 2.9% | High quality |
-| `frontier` | Whisper Large V3 | ~6GB | 2.5% | Highest accuracy |
-| `english` | Whisper Base.en | ~290MB | 4.3% | English optimized |
+| `medium` | Whisper Medium | ~3GB | 3.1% | High quality |
+| `frontier` | Whisper Large V3 | ~6GB | — | Highest accuracy |
+| `english` | Whisper Base.en | ~290MB | 4.2% | English optimized |
 | `parakeet-tdt` | Parakeet TDT 0.6B v3 (int8) | ~670MB | — | NVIDIA transducer, 25 European languages, no 30 s window, no translation. Opt-in only (never chosen by `auto`); `Language` is `"und"` unless you pass a hint — the model has no language-id output |
+
+WER is the word error rate on LibriSpeech test-clean (read English speech) that the
+[Whisper paper](https://arxiv.org/abs/2212.04356) reports for the original weights with greedy decoding, which is how this
+package decodes. It says nothing about other languages, and the quantized export a load downloads is not the one the paper
+measured. A dash means the model's authors published no such figure.
 
 ## GPU Acceleration
 
