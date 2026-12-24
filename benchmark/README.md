@@ -57,6 +57,23 @@ dotnet run -c Release -- generator --model path/to/model.gguf \
   touches (compare variants over the same prompts and token limit), and on GPUs with their own memory does
   not count what the GPU holds.
 
+### Transcriber accuracy (`transcriber-wer`)
+
+Transcribes recordings with a known transcript through `LocalTranscriber`, so the error rate is that of the file a load
+picks and of this package's decoding, not of the original weights. Not a BenchmarkDotNet suite.
+
+```bash
+dotnet run -c Release -- transcriber-wer --manifest list.tsv --out results \
+    --model entry --model default --model default:fp32 --language en --provider cpu --threads 4
+python score_wer.py results/default.tsv                # English: Whisper's text normalizer, word error rate
+python score_wer.py --characters results/default.tsv   # Korean: character error rate without spaces
+```
+
+- `list.tsv` has one recording per line: the audio path relative to the file, a tab, the transcript.
+- Each model writes `results/<model>.tsv` as it goes: the reference, what was heard, and the time taken.
+- `score_wer.py` prints the rate with a 95% bootstrap interval over the recordings.
+- The figures in [docs/transcriber.md](../docs/transcriber.md) come from LibriSpeech `test-clean` and FLEURS `ko_kr` `test`.
+
 ### ProviderBenchmarks
 
 Compares CPU vs GPU/Auto provider performance:
