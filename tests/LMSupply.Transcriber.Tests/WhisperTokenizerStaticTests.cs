@@ -106,6 +106,36 @@ public class WhisperTokenizerStaticTests
     // GetSotSequence tests — verifies translate/transcribe task token selection
     // Regression: TranscribeOptions.Translate used to be silently ignored.
 
+    // The special tokens as the published tokenizer.json files list them, one lower in the English-only checkpoints.
+    [Theory]
+    [InlineData(50256, "50257,50362", "50257")]
+    [InlineData(50257, "50258,50259,50359,50363", "50258,50259,50359")]
+    public async Task GetSotSequence_AnEnglishOnlyVocabulary_HasNoLanguageOrTaskToken(int endOfText, string plain, string withTimestamps)
+    {
+        var directory = Directory.CreateTempSubdirectory("whisper-tokenizer-").FullName;
+        try
+        {
+            string[] first = ["<|endoftext|>", "<|startoftranscript|>", "<|en|>"];
+            string[] afterLanguages = ["<|translate|>", "<|transcribe|>", "<|startoflm|>", "<|startofprev|>", "<|nocaptions|>", "<|notimestamps|>", "<|0.00|>"];
+            var tokens = first.Select((name, i) => (Name: name, Id: endOfText + i))
+                .Concat(afterLanguages.Select((name, i) => (Name: name, Id: endOfText + 101 + i)));
+            var ct = TestContext.Current.CancellationToken;
+            await File.WriteAllTextAsync(Path.Combine(directory, "vocab.json"), "{}", ct);
+            await File.WriteAllTextAsync(Path.Combine(directory, "tokenizer.json"),
+                $$"""{"added_tokens":[{{string.Join(",", tokens.Select(t => $$"""{"id":{{t.Id}},"content":"{{t.Name}}"}"""))}}]}""", ct);
+
+            using var tokenizer = await WhisperTokenizer.LoadAsync(directory, ct);
+
+            string.Join(",", tokenizer.GetSotSequence("en")).Should().Be(plain);
+            string.Join(",", tokenizer.GetSotSequence("en", timestamps: true)).Should().Be(withTimestamps);
+            tokenizer.NoSpeechToken.Should().Be(endOfText + 105);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public void GetSotSequence_Default_ShouldUseTranscribeToken()
     {

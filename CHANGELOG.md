@@ -34,6 +34,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Changed
 
+- **Whisper transcription on the CPU is faster**: the decoder keeps the keys and values of the tokens already written and computes only the new one, where it computed the whole transcript again for every token. They are held in memory during a segment — more for the larger models. With the default int8 files a word can differ from the previous version, because dynamic quantization now sees one token at a time. A GPU session decodes as before.
+
 - **Building from source needs the .NET 11 SDK** (`global.json` 11.0.100, rolling forward to the latest feature band). The packages still target `net10.0`, so consumers on .NET 10 are unaffected. CI now installs the SDK that `global.json` names.
 
 ### Fixed
@@ -43,6 +45,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 - **A projector file whose name ends in `-mmproj.gguf` is no longer taken for a model.** In a repository with such names the smaller of the two files, or the one that fit, could be the projector.
 
 - **`LocalGenerator.DescribeAsync` describes a repository whose files are all too large for this machine**, where it threw: the smallest file is judged, `DownloadBytes` is its size and `Judgement` says that it does not fit and how much memory it needs. Loading one throws the new `ModelTooLargeException` (a `ModelLoadException`; `FileName`, `RequiredBytes`, `AvailableBytes`). **Breaking**: it was `InvalidOperationException`; the message now begins with the repository.
+
+- **The English-only Whisper models (`english` and the other `.en` checkpoints) transcribe every recording.** They were given a language and a task token, which those models were trained without, and about one recording in four came back empty. They now get the prompt they were trained with. The multilingual models are prompted as before.
+
+- **The Whisper spectrogram is computed as in the reference implementation**: frames are centred on their time, with the signal reflected at both ends. They started at their time instead, so every frame was half a window late. The words of a transcript can differ slightly from the previous version.
 
 - **The published word error rates of the Whisper models name their source, and those without one are gone.** `TranscriberModelInfo.WerLibriSpeech` is the greedy-decoding figure of the Whisper paper on LibriSpeech test-clean, for the original weights. `medium` had the figure of the multilingual model (2.9, now 3.1) and `english` was 4.3 (now 4.2). `frontier`, `turbo` and `distil` are `null`: their authors published no such figure.
 

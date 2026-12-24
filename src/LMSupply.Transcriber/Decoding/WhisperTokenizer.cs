@@ -68,6 +68,13 @@ internal sealed partial class WhisperTokenizer : IDisposable
     public int NoTimestampsToken { get; private set; } = 50363;
     public int TimestampBeginToken { get; private set; } = 50364;
     public int LanguageTokenStart { get; private set; } = DefaultLanguageTokenStart;
+
+    /// <summary>
+    /// Whether this is the vocabulary of an English-only (<c>.en</c>) checkpoint: one text token fewer than the multilingual
+    /// one, so every special token sits one lower. A model tuned for one language on the multilingual vocabulary is not one.
+    /// </summary>
+    public bool HasEnglishOnlyVocabulary => EndOfTextToken < DefaultEndOfTextToken;
+
     public int LanguageTokenEnd { get; private set; } = 50357;
 
     public int VocabSize { get; }
@@ -176,7 +183,8 @@ internal sealed partial class WhisperTokenizer : IDisposable
                 StartOfLmToken = startOfLm;
             if (specialTokenMap.TryGetValue("<|startofprev|>", out var startOfPrev))
                 StartOfPrevToken = startOfPrev;
-            if (specialTokenMap.TryGetValue("<|nospeech|>", out var noSpeech))
+            // The checkpoints before large-v3 name it <|nocaptions|>.
+            if (specialTokenMap.TryGetValue("<|nospeech|>", out var noSpeech) || specialTokenMap.TryGetValue("<|nocaptions|>", out noSpeech))
                 NoSpeechToken = noSpeech;
             if (specialTokenMap.TryGetValue("<|notimestamps|>", out var noTs))
                 NoTimestampsToken = noTs;
@@ -523,6 +531,11 @@ internal sealed partial class WhisperTokenizer : IDisposable
     /// <returns>Array of token IDs for the SOT sequence.</returns>
     public int[] GetSotSequence(string? language = null, bool timestamps = false, bool translate = false)
     {
+        // The English-only checkpoints were trained without a language or task token, although their vocabulary lists them:
+        // given one, they end about one transcript in four before the first word.
+        if (HasEnglishOnlyVocabulary)
+            return timestamps ? [StartOfTranscriptToken] : [StartOfTranscriptToken, NoTimestampsToken];
+
         var tokens = new List<int> { StartOfTranscriptToken };
 
         // Add language token
