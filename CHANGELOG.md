@@ -46,6 +46,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 - **`LocalGenerator.DescribeAsync` describes a repository whose files are all too large for this machine**, where it threw: the smallest file is judged, `DownloadBytes` is its size and `Judgement` says that it does not fit and how much memory it needs. Loading one throws the new `ModelTooLargeException` (a `ModelLoadException`; `FileName`, `RequiredBytes`, `AvailableBytes`). **Breaking**: it was `InvalidOperationException`; the message now begins with the repository.
 
+- **A slow run on the CPU is no longer ended after 60 seconds.** That limit is there for a GPU kernel that hangs while it initializes, but it applied to CPU sessions too: a large speech model on a slow or busy CPU threw `InferenceTimeoutException`, whose advice was to use the CPU. A CPU run now ends when it is done or its token is cancelled.
+
 - **The English-only Whisper models (`english` and the other `.en` checkpoints) transcribe every recording.** They were given a language and a task token, which those models were trained without, and about one recording in four came back empty. They now get the prompt they were trained with. The multilingual models are prompted as before.
 
 - **The Whisper spectrogram is computed as in the reference implementation**: frames are centred on their time, with the signal reflected at both ends. They started at their time instead, so every frame was half a window late. The words of a transcript can differ slightly from the previous version.

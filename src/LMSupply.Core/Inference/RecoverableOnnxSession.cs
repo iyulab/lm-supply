@@ -158,7 +158,9 @@ public sealed class RecoverableOnnxSession : IDisposable
     /// Runs <paramref name="work"/> under <see cref="CancellableInference"/>'s bound as well as
     /// <see cref="Run{T}"/>'s crash fallback. If the bound elapses while a GPU provider is active,
     /// the session moves to the next provider (<see cref="TryRecoverAfterTimeout"/>) and the work
-    /// is retried exactly once; a timeout on CPU, or a second timeout, surfaces unchanged.
+    /// is retried exactly once; a second timeout surfaces unchanged. A CPU session is bound only by
+    /// <paramref name="timeout"/>: the default bound is for a GPU kernel that hangs while it initializes, and on a CPU it
+    /// would end a large model that is slow but working.
     /// </summary>
     public async Task<T> RunWithRecoveryAsync<T>(
         Func<InferenceSession, RunOptions, T> work,
@@ -167,13 +169,16 @@ public sealed class RecoverableOnnxSession : IDisposable
     {
         try
         {
-            return await CancellableInference.RunAsync(() => Run(work, cancellationToken), cancellationToken, timeout);
+            return await CancellableInference.RunAsync(() => Run(work, cancellationToken), cancellationToken, BoundFor(IsGpuActive, timeout));
         }
         catch (InferenceTimeoutException ex) when (TryRecoverAfterTimeout(ex))
         {
-            return await CancellableInference.RunAsync(() => Run(work, cancellationToken), cancellationToken, timeout);
+            return await CancellableInference.RunAsync(() => Run(work, cancellationToken), cancellationToken, BoundFor(IsGpuActive, timeout));
         }
     }
+
+    internal static TimeSpan BoundFor(bool isGpuActive, TimeSpan? requested) =>
+        requested ?? (isGpuActive ? CancellableInference.DefaultTimeout : Timeout.InfiniteTimeSpan);
 
     private T RunInternal<T>(Func<InferenceSession, RunOptions, T> work, bool allowRetry, CancellationToken cancellationToken)
     {

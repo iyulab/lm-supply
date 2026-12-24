@@ -29,9 +29,9 @@ public static class CancellableInference
 {
     /// <summary>
     /// Upper bound applied when the caller's own <see cref="CancellationToken"/> cannot time out
-    /// on its own (e.g. <see cref="CancellationToken.None"/>). Chosen generously — large enough
-    /// that it never fires for a genuinely slow-but-progressing CPU inference, tight enough that a
-    /// caller is never left waiting silently forever.
+    /// on its own (e.g. <see cref="CancellationToken.None"/>), so a hung GPU kernel does not leave it
+    /// waiting forever. A large model on a slow or busy CPU can work longer than this in one call, so
+    /// <see cref="RecoverableOnnxSession"/> does not apply it to a CPU session.
     /// </summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 

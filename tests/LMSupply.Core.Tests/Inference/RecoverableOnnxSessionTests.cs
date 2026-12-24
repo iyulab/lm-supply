@@ -41,6 +41,15 @@ public class RecoverableOnnxSessionTests
             typeof(OnnxRuntimeException), BindingFlags.NonPublic | BindingFlags.Instance, null, [errorCode, message], null)!;
     }
 
+    // The default bound catches a GPU kernel that hangs; a CPU run that is slow but working must not be ended by it.
+    [Fact]
+    public void BoundFor_ACpuSession_HasNoDefaultBound()
+    {
+        RecoverableOnnxSession.BoundFor(isGpuActive: false, requested: null).Should().Be(Timeout.InfiniteTimeSpan);
+        RecoverableOnnxSession.BoundFor(isGpuActive: true, requested: null).Should().Be(CancellableInference.DefaultTimeout);
+        RecoverableOnnxSession.BoundFor(isGpuActive: false, TimeSpan.FromSeconds(5)).Should().Be(TimeSpan.FromSeconds(5));
+    }
+
     [Fact]
     public void TryRecoverAfterTimeout_GpuActiveUnderAuto_EntersFallback_UsesCallerPrefix()
     {
