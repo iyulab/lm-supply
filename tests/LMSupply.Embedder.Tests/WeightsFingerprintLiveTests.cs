@@ -64,11 +64,14 @@ public sealed class WeightsFingerprintLiveTests
     }
 
     [Fact]
-    public async Task A_cached_model_with_external_data_is_answered_over_both_files_without_reading_them()
+    public async Task A_cached_model_with_external_data_is_answered_over_both_files_and_reads_them_at_most_once()
     {
         var graph = CachedFile("intfloat/multilingual-e5-large", "model.onnx");
         await using var model = await LocalEmbedder.LoadAsync(
             "multilingual-e5-large", new EmbedderOptions { DisableAutoDownload = true }, cancellationToken: Ct);
+
+        // A file whose content was never checked is read now and recorded as checked.
+        await model.GetWeightsFingerprintAsync(Ct);
 
         var clock = Stopwatch.StartNew();
         var fingerprint = await model.GetWeightsFingerprintAsync(Ct);
@@ -82,7 +85,7 @@ public sealed class WeightsFingerprintLiveTests
         }
 
         fingerprint.Should().Be(Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(string.Join('\n', digests)))));
-        clock.ElapsedMilliseconds.Should().BeLessThan(200, "the hub cache names both files by their SHA-256");
+        clock.ElapsedMilliseconds.Should().BeLessThan(200, "both files were checked against the SHA-256 the hub cache names them by");
     }
 
     [Fact]
