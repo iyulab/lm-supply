@@ -47,6 +47,8 @@ dotnet add package LMSupply.Transcriber
 | `balanced` | Whisper Small | 244M | ~970MB | 3.4% | Higher accuracy |
 | `medium` | Whisper Medium | 769M | ~3GB | 3.1% | High quality |
 | `frontier` | Whisper Large V3 | 1.5B | ~6GB | — | Highest accuracy |
+| `turbo` | Whisper Large V3 Turbo | 809M | ~3GB | — | Large V3 with a small decoder: near its accuracy, several times faster |
+| `turbo-ko` | Whisper Large V3 Turbo, tuned for Korean | 809M | ~3GB | — | Korean only |
 | `english` | Whisper Base.en | 74M | ~290MB | 4.2% | Optimized for English |
 | `parakeet-tdt` | Parakeet TDT 0.6B v3 (int8, NVIDIA/istupakov ONNX) | 600M | ~670MB | — | Conformer + Token-and-Duration Transducer, 25 European languages. No 30 s window, no autoregressive text decoder (no runaway repetition), no translation, no language-id output (`Language` is `"und"` unless hinted). Opt-in by alias only — `auto` never selects it |
 
@@ -69,7 +71,14 @@ call does worse.
 | `default` | int8 | English | 313 | 4.8% (4.1 – 5.6) | 5.0% |
 | `english` | int8 | English | 277 | 4.0% (3.3 – 4.7) | 4.2% |
 | `balanced` | int8 | English | 253 | 3.1% (2.5 – 3.7) | 3.4% |
+| `turbo` | int8 | English | 60 | 2.2% (1.2 – 3.3) | — |
 | `balanced` | int8 | Korean | 126 | 8.6% of characters (6.6 – 11.0) | — |
+| `turbo` | int8 | Korean | 60 | 4.5% of characters (2.8 – 6.5) | — |
+| `turbo-ko` | int8 | Korean | 60 | 7.8% of characters (5.4 – 10.4) | — |
+
+Much of the Korean error is spelling, not hearing: the references write numbers in digits and foreign names in Latin letters,
+and `turbo-ko` writes both in Hangul. On the 39 of the 60 recordings without either, `turbo` has 1.3% (0.6 – 2.3) and `turbo-ko`
+1.9% (1.0 – 2.9). So read speech gives no reason to prefer `turbo-ko`; try both on your own recordings.
 
 The int8 files of Whisper Tiny lose much of its accuracy, so `entry` loads the full-precision ones; `entry:int8` still
 takes the smaller files. `benchmark/README.md` has the commands to repeat this.

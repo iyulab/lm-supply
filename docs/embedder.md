@@ -127,6 +127,21 @@ float similarity = LocalEmbedder.CosineSimilarity(koreanEmbedding, japaneseEmbed
 
 BGE-M3 produces 1024-dimensional embeddings and supports passages up to 8192 tokens, making it ideal for long multilingual documents.
 
+## Against the Original Model
+
+What a load gives, held against the original PyTorch weights in sentence-transformers, on a public Korean retrieval test: the Korean
+part of [`mteb/MIRACLRetrievalHardNegatives`](https://huggingface.co/datasets/mteb/MIRACLRetrievalHardNegatives), 213 judged queries.
+Every judged passage is ranked, among others picked at random. Brackets are 95% bootstrap intervals over the queries.
+
+| Model | Passages | nDCG@10, original | nDCG@10, LMSupply | Difference | Recall@100 | Cosine to the original, median · lowest |
+|-------|----------|-------------------|-------------------|------------|------------|-----------------------------------------|
+| `entry` (multilingual-e5-small) | 10,000 | 0.7041 | 0.7042 | +0.0001 [+0.0000, +0.0002] | 0.9836 both | 1.000 · 0.997 |
+| `default` (bge-m3) | 3,000 | 0.7980 | 0.7995 | +0.0015 [−0.0005, +0.0052] | 1.0000 both | 1.000 · 0.993 |
+
+The ONNX files, the tokenizer, the pooling and the prefixes lose nothing that this test can see. The rows rank different numbers of
+passages, so they do not compare the two models. Measured on the main branch after 0.145.0, ONNX on the CPU (Core i9-13900HX),
+the original on a GPU (bge-m3 in 16-bit floats). [benchmark/README.md](../benchmark/README.md) has the commands to repeat it.
+
 ## Configuration Options
 
 ```csharp

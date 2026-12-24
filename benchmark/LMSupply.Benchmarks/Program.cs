@@ -21,6 +21,10 @@ public static class Program
         if (args.Length > 0 && args[0] == "transcriber-wer")
             return TranscriberWerBench.RunAsync(args[1..]).GetAwaiter().GetResult();
 
+        // `embedder-vectors` writes a retrieval test's vectors for a comparison with the original model (see EmbedderVectorsBench).
+        if (args.Length > 0 && args[0] == "embedder-vectors")
+            return EmbedderVectorsBench.RunAsync(args[1..]).GetAwaiter().GetResult();
+
         // Create custom config with report exporters
         var config = DefaultConfig.Instance
             .AddExporter(HtmlExporter.Default)

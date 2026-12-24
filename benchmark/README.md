@@ -89,6 +89,27 @@ python score_wer.py --characters results/default.tsv   # Korean: character error
 - `score_wer.py` prints the rate with a 95% bootstrap interval over the recordings.
 - The figures in [docs/transcriber.md](../docs/transcriber.md) come from LibriSpeech `test-clean` and FLEURS `ko_kr` `test`.
 
+### Embedder against the original model (`embedder-vectors`)
+
+Holds the vectors `LocalEmbedder` gives against those of the original weights in sentence-transformers, on a retrieval test: whether
+the file a load picks, the tokenizer, the pooling and the prefixes keep the quality the model was published with. Not a
+BenchmarkDotNet suite.
+
+```bash
+pip install sentence-transformers pyarrow
+python compare_embedder.py prepare --corpus c.parquet --queries q.parquet --qrels r.parquet --passages 10000 --data data
+dotnet run -c Release --project LMSupply.Benchmarks -- embedder-vectors --data data --out vectors --model entry --provider cpu
+python compare_embedder.py score --data data --vectors vectors --model entry \
+    --original intfloat/multilingual-e5-small --query-prefix "query: " --passage-prefix "passage: "
+```
+
+- The parquet files are the corpus, queries and judgements of an MTEB retrieval set. Every judged passage is kept; `--passages`
+  sets how many are ranked in all.
+- `score` prints nDCG@10 and Recall@100 for both, the difference with a 95% bootstrap interval over the queries, and the cosine
+  between the two vectors of each text.
+- The figures in [docs/embedder.md](../docs/embedder.md#against-the-original-model) come from the Korean part of
+  `mteb/MIRACLRetrievalHardNegatives`.
+
 ### ProviderBenchmarks
 
 Compares CPU vs GPU/Auto provider performance:
