@@ -64,7 +64,10 @@ public class RecoverableOnnxSessionTests
             session.TryRecoverAfterTimeout(new InferenceTimeoutException(TimeSpan.FromSeconds(60)))
                 .Should().BeFalse("replacement creation fails on a nonexistent model");
 
-            capture.Warnings.Should().Contain(w => w.StartsWith("[TestEngine]", StringComparison.Ordinal) && w.Contains("timed out on CoreML"));
+            session.TryRecoverAfterTimeout(new InferenceTimeoutException(TimeSpan.FromSeconds(60))).Should().BeFalse();
+
+            capture.Warnings.Count(w => w.StartsWith("[TestEngine]", StringComparison.Ordinal) && w.Contains("timed out on CoreML"))
+                .Should().Be(1, "a provider that already failed once is not tried again");
         }
         finally { Trace.Listeners.Remove(capture); }
     }

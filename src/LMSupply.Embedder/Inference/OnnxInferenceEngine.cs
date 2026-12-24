@@ -254,12 +254,6 @@ internal sealed class OnnxInferenceEngine : IDisposable
         return values;
     }
 
-    /// <summary>
-    /// After a run exceeded the caller-side timeout, moves inference to the next provider in the
-    /// fallback chain. See <see cref="RecoverableOnnxSession.TryRecoverAfterTimeout"/>.
-    /// </summary>
-    public bool TryRecoverAfterTimeout(InferenceTimeoutException ex) => _session.TryRecoverAfterTimeout(ex);
-
     // Retained under this name because the fallback regression test drives it by reflection.
     private bool TryFallback(OnnxRuntimeException ex) => _session.TryFallback(ex);
 
