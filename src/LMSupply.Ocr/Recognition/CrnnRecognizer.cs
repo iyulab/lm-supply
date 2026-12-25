@@ -114,16 +114,7 @@ internal sealed class CrnnRecognizer : IDisposable
     {
         // Resize to target height while maintaining aspect ratio
         var targetHeight = _modelInfo.InputHeight;
-        var aspectRatio = (float)image.Width / image.Height;
-        var targetWidth = (int)(targetHeight * aspectRatio);
-
-        // Clamp width
-        var maxWidth = targetHeight * _modelInfo.MaxWidthRatio;
-        targetWidth = Math.Min(targetWidth, maxWidth);
-        targetWidth = Math.Max(targetWidth, targetHeight); // Minimum width
-
-        // Round to multiple of 4 for efficiency
-        targetWidth = ((targetWidth + 3) / 4) * 4;
+        var targetWidth = InputWidth(image.Width, image.Height, targetHeight, _modelInfo.MaxWidthRatio);
 
         var resized = image.Resize(targetWidth, targetHeight);
 
@@ -155,6 +146,29 @@ internal sealed class CrnnRecognizer : IDisposable
 
         // CTC decode
         return CtcDecoder.GreedyDecode(logits, _dictionary);
+    }
+
+    /// <summary>
+    /// The share of its own width a long line keeps. Measured on 110 lines of Korean body text, 34 times as wide as high: at
+    /// 70 % the digits are read best (99.9 %, against 98.8 % unsqueezed, where 0 becomes O), and the words as well as unsqueezed.
+    /// Below that the spaces go first, then the letters: at 26 % one letter in six is wrong.
+    /// </summary>
+    private const double MinWidthShare = 0.7;
+
+    /// <summary>The widest input, whatever the line: the limit PaddleOCR itself sets.</summary>
+    private const int MaxInputWidth = 3200;
+
+    /// <summary>
+    /// The width a line is resized to: its own proportions up to <paramref name="maxWidthRatio"/>, squeezed beyond that.
+    /// </summary>
+    internal static int InputWidth(int width, int height, int targetHeight, int maxWidthRatio)
+    {
+        var natural = (double)targetHeight * width / height;
+        var squeezed = Math.Max(targetHeight * (double)maxWidthRatio, natural * MinWidthShare);
+        var target = (int)Math.Clamp(Math.Min(natural, squeezed), targetHeight, MaxInputWidth);
+
+        // Round to multiple of 4 for efficiency
+        return ((target + 3) / 4) * 4;
     }
 
     private static RgbImage CropRegion(RgbImage image, DetectedRegion region)

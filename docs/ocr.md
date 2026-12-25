@@ -116,6 +116,10 @@ recognizer on purpose, or `OcrRecognitionModelRegistry.Default.TryResolveForLang
 
 The suffix names the PP-OCR generation of the model behind the alias.
 
+What a recognizer can write is its dictionary. The Korean one has no `℃`, for example, so a page that uses it comes out
+without it. On rendered pages of Korean body text (11 pt at 200 dpi) mixed with English names and numbers, about 98 % of the
+letters are right and about four words in five including the spaces around them.
+
 You can also use any HuggingFace PaddleOCR-compatible model by its full repository ID:
 
 ```csharp

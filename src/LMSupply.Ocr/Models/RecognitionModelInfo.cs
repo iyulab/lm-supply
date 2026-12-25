@@ -45,8 +45,9 @@ public record RecognitionModelInfo(
     public int InputHeight { get; init; } = 48;
 
     /// <summary>
-    /// Maximum input width ratio relative to height.
-    /// Default is 25 (max width = 48 * 25 = 1200 pixels).
+    /// Input width relative to height up to which a line keeps its proportions; a longer line is squeezed towards it, but to
+    /// no less than 70 % of its own width.
+    /// Default is 25 (48 * 25 = 1200 pixels).
     /// </summary>
     public int MaxWidthRatio { get; init; } = 25;
 

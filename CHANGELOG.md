@@ -42,6 +42,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Fixed
 
+- **OCR keeps the spaces between Korean words, and reads long lines.** A space the model saw but did not rank first (beside a number, a Latin letter or a full stop) was dropped, so `압력은 3.5 bar` came out as `압력은3.5bar`. A line much longer than it is high was squeezed to 25 times its height whatever its length; it now keeps at least 70 % of its width. At 59 times its height a line had 35 % of its letters right, now 99 %. The recognized text of other languages with spaces can gain a space too.
+
 - **An image in a chat message reaches the model.** `ChatMessage.UserWithImage`, `UserWithContent` and an image `DataContent` or `UriContent` through `AsChatClient()` were accepted, and the request to llama-server carried the text alone, so the model answered as if there had been no image. The image is now sent. **Breaking**: a model that cannot read it (a GGUF model loaded without a projector, or an ONNX model) throws the new `ImageInputNotSupportedException` instead of answering from the text; load with `ImageInput = true`, or leave the image out.
 
 - **A projector file whose name ends in `-mmproj.gguf` is no longer taken for a model.** In a repository with such names the smaller of the two files, or the one that fit, could be the projector.
