@@ -1,4 +1,6 @@
+using System.Runtime.ExceptionServices;
 using LMSupply.Exceptions;
+using LMSupply.Inference;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -43,6 +45,7 @@ internal sealed class SpeakerDiarizer : IAsyncDisposable
 
     private readonly InferenceSession _segmentation;
     private readonly InferenceSession _embedding;
+    private readonly int _parallelRuns;
     private readonly KaldiFbank _fbank = new();
 
     /// <summary>
@@ -88,8 +91,9 @@ internal sealed class SpeakerDiarizer : IAsyncDisposable
         return (segDir, embDir);
     }
 
-    private SpeakerDiarizer(InferenceSession segmentation, InferenceSession embedding)
+    private SpeakerDiarizer(InferenceSession segmentation, InferenceSession embedding, int parallelRuns)
     {
+        _parallelRuns = parallelRuns;
         _segmentation = segmentation;
         _embedding = embedding;
     }
@@ -98,21 +102,67 @@ internal sealed class SpeakerDiarizer : IAsyncDisposable
     internal const long DownloadSizeBytes = 5_992_913 + 26_530_550;
 
     public static async Task<SpeakerDiarizer> LoadAsync(
-        string cacheDirectory, bool localFilesOnly, ExecutionProvider provider,
+        LMSupplyOptionsBase options, bool localFilesOnly,
         IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
     {
-        var (segDir, embDir) = await FetchAsync(cacheDirectory, localFilesOnly, progress, cancellationToken);
+        var (parallelRuns, threadsPerRun) = Plan(options.Provider, options.ThreadCount, Environment.ProcessorCount);
+        var (segDir, embDir) = await FetchAsync(options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory(), localFilesOnly, progress, cancellationToken);
 
-        var segmentation = await OnnxSessionFactory.CreateAsync(Path.Combine(segDir, SegmentationFile), provider, configureOptions: null, progress, cancellationToken);
+        var segmentation = await OnnxSessionFactory.CreateWithInfoAsync(
+            Path.Combine(segDir, SegmentationFile), options.Provider, Configure, progress, cancellationToken);
         try
         {
-            var embedding = await OnnxSessionFactory.CreateAsync(Path.Combine(embDir, EmbeddingFile), provider, configureOptions: null, progress, cancellationToken);
-            return new SpeakerDiarizer(segmentation, embedding);
+            var embedding = await OnnxSessionFactory.CreateWithInfoAsync(
+                Path.Combine(embDir, EmbeddingFile), options.Provider, Configure, progress, cancellationToken);
+
+            // An accelerator runs one window at a time; it has the parallelism inside.
+            var onCpu = !segmentation.IsGpuActive && !embedding.IsGpuActive;
+            return new SpeakerDiarizer(segmentation.Session, embedding.Session, onCpu ? parallelRuns : 1);
         }
         catch
         {
-            segmentation.Dispose();
+            segmentation.Session.Dispose();
             throw;
+        }
+
+        void Configure(SessionOptions session)
+        {
+            session.ApplyCommonOptions(options.LogLevel, threadsPerRun);
+            // The arena keeps what every parallel run ever needed, about twice the memory, and is no faster here.
+            session.EnableCpuMemArena = false;
+        }
+    }
+
+    /// <summary>
+    /// How many windows run at once on the CPU, and with how many threads each. Both models are small: ONNX Runtime's
+    /// default pool (a thread per physical core) spends most of its time waiting on itself, so a run gets one thread and
+    /// the cores go to the windows, which do not depend on each other. <paramref name="threadCount"/> is then the number
+    /// of windows; without it, half the logical processors, at most 16, because each
+    /// run holds about 10 MB. An accelerator asked for by name runs one window at a time, and threads serve what it leaves to the CPU.
+    /// </summary>
+    internal static (int ParallelRuns, int ThreadsPerRun) Plan(ExecutionProvider provider, int? threadCount, int processorCount)
+    {
+        if (threadCount < 1)
+            throw new ArgumentOutOfRangeException(nameof(threadCount), threadCount, "ThreadCount must be at least 1, or null for the default.");
+
+        return provider is ExecutionProvider.Cpu or ExecutionProvider.Auto
+            ? (threadCount ?? Math.Clamp(processorCount / 2, 1, 16), 1)
+            : (1, threadCount ?? Math.Clamp(processorCount / 2, 1, 4));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> for 0 … <paramref name="count"/> − 1, at most <paramref name="degree"/> at once. A failure
+    /// comes out as itself, as it would from a plain loop, not inside an <see cref="AggregateException"/>.
+    /// </summary>
+    internal static void ForEach(int count, int degree, Action<int> body, CancellationToken cancellationToken)
+    {
+        try
+        {
+            Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = cancellationToken }, body);
+        }
+        catch (AggregateException ex)
+        {
+            ExceptionDispatchInfo.Capture(ex.Flatten().InnerExceptions[0]).Throw();
         }
     }
 
@@ -125,21 +175,16 @@ internal sealed class SpeakerDiarizer : IAsyncDisposable
 
         // 1. Segmentation → per-window multi-label activity [frames, 3].
         var chunkStarts = ChunkStarts(samples.Length);
-        var labels = new List<int[,]>(chunkStarts.Count);
-        foreach (var start in chunkStarts)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            labels.Add(Segment(samples, start));
-        }
+        var labels = new int[chunkStarts.Count][,];
+        ForEach(labels.Length, _parallelRuns, c => labels[c] = Segment(samples, chunkStarts[c]), cancellationToken);
 
         var speakersPerFrame = SpeakersPerFrame(labels);
         if (speakersPerFrame.All(c => c == 0))
             return [];
 
         // 2. One embedding per (window, local speaker) with enough non-overlapped activity.
-        var pairs = new List<(int Chunk, int Speaker)>();
-        var embeddings = new List<float[]>();
-        for (var c = 0; c < labels.Count; c++)
+        var candidates = new List<(int Chunk, int Speaker, bool[] Active)>();
+        for (var c = 0; c < labels.Length; c++)
         {
             var label = labels[c];
             var frames = label.GetLength(0);
@@ -154,17 +199,27 @@ internal sealed class SpeakerDiarizer : IAsyncDisposable
                     if (active[f])
                         count++;
                 }
-                if (count < MinActiveFrames)
-                    continue;
-
-                cancellationToken.ThrowIfCancellationRequested();
-                var audio = SpeakerAudio(samples, chunkStarts[c], active, frames);
-                var embedding = Embed(audio);
-                if (embedding.Any(float.IsNaN))
-                    continue;
-                pairs.Add((c, s));
-                embeddings.Add(embedding);
+                if (count >= MinActiveFrames)
+                    candidates.Add((c, s, active));
             }
+        }
+
+        var embedded = new float[candidates.Count][];
+        ForEach(embedded.Length, _parallelRuns, i =>
+        {
+            var (chunk, _, active) = candidates[i];
+            embedded[i] = Embed(SpeakerAudio(samples, chunkStarts[chunk], active, active.Length));
+        }, cancellationToken);
+
+        // Kept in window order, whichever finished first: the clustering depends on it.
+        var pairs = new List<(int Chunk, int Speaker)>();
+        var embeddings = new List<float[]>();
+        for (var i = 0; i < embedded.Length; i++)
+        {
+            if (embedded[i].Any(float.IsNaN))
+                continue;
+            pairs.Add((candidates[i].Chunk, candidates[i].Speaker));
+            embeddings.Add(embedded[i]);
         }
 
         if (embeddings.Count == 0)
@@ -182,9 +237,9 @@ internal sealed class SpeakerDiarizer : IAsyncDisposable
             map[pairs[i]] = clusters[i];
 
         // 4. Aggregate relabelled windows into a global frame × speaker count; keep the top-k per frame.
-        var totalFrames = (WindowSize + (labels.Count - 1) * WindowShift) / ReceptiveFieldShift + 1;
+        var totalFrames = (WindowSize + (labels.Length - 1) * WindowShift) / ReceptiveFieldShift + 1;
         var counts = new int[totalFrames, globalSpeakers];
-        for (var c = 0; c < labels.Count; c++)
+        for (var c = 0; c < labels.Length; c++)
         {
             var offset = (int)((float)c * WindowShift / ReceptiveFieldShift + 0.5f);
             var label = labels[c];
@@ -255,12 +310,12 @@ internal sealed class SpeakerDiarizer : IAsyncDisposable
         return label;
     }
 
-    private static int[] SpeakersPerFrame(List<int[,]> labels)
+    private static int[] SpeakersPerFrame(int[][,] labels)
     {
-        var totalFrames = (WindowSize + (labels.Count - 1) * WindowShift) / ReceptiveFieldShift + 1;
+        var totalFrames = (WindowSize + (labels.Length - 1) * WindowShift) / ReceptiveFieldShift + 1;
         var count = new float[totalFrames];
         var weight = new float[totalFrames];
-        for (var c = 0; c < labels.Count; c++)
+        for (var c = 0; c < labels.Length; c++)
         {
             var offset = (int)((float)c * WindowShift / ReceptiveFieldShift + 0.5f);
             var label = labels[c];

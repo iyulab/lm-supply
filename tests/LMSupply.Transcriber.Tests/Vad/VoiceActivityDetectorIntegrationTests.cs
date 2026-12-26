@@ -117,7 +117,7 @@ public class VoiceActivityDetectorIntegrationTests
     {
         var ct = TestContext.Current.CancellationToken;
         var samples = await AudioProcessor.LoadAudioAsync(Fixture("korean-meeting-notice-11s.wav"), ct);
-        await using var vad = await SileroVad.LoadAsync(CacheManager.GetDefaultCacheDirectory(), localFilesOnly: false, ExecutionProvider.Cpu, progress: null, ct);
+        await using var vad = await SileroVad.LoadAsync(new VoiceActivityDetectorOptions { Provider = ExecutionProvider.Cpu }, localFilesOnly: false, progress: null, ct);
 
         var probabilities = vad.Probabilities(samples, ct);
 

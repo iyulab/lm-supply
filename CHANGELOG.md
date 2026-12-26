@@ -42,6 +42,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Fixed
 
+- **Speaker diarization on the CPU is several times faster on a machine with many cores.** Its two small models ran one window at a time on ONNX Runtime's default thread pool, whose threads mostly waited for each other: on 32 logical processors an 87 s recording took 84 s and 750 s of CPU time. The windows now run in parallel with one thread each (8 s and about 60 s of CPU time there), half the logical processors at most 16 at once, and the peak memory of that run rose from 212 to 356 MB. The turns are the same.
+
+- **`ThreadCount` and `LogLevel` reach speaker diarization and voice activity detection.** `SpeakerDiarizerOptions`, `VoiceActivityDetectorOptions` and, for the diarization of a transcription, `TranscriberOptions` accepted them and the models ignored them. For diarization on the CPU `ThreadCount` is the number of windows that run at once. **Breaking by observation**: a low `ThreadCount` now slows diarization down, and a value below 1 throws `ArgumentOutOfRangeException` when the models load. **Migration**: leave `ThreadCount` unset for the default. Voice activity detection runs on one thread when it is unset.
+
 - **An image in a chat message reaches the model.** `ChatMessage.UserWithImage`, `UserWithContent` and an image `DataContent` or `UriContent` through `AsChatClient()` were accepted, and the request to llama-server carried the text alone, so the model answered as if there had been no image. The image is now sent. **Breaking**: a model that cannot read it (a GGUF model loaded without a projector, or an ONNX model) throws the new `ImageInputNotSupportedException` instead of answering from the text; load with `ImageInput = true`, or leave the image out.
 
 - **A projector file whose name ends in `-mmproj.gguf` is no longer taken for a model.** In a repository with such names the smaller of the two files, or the one that fit, could be the projector.

@@ -1,4 +1,5 @@
 using LMSupply.Exceptions;
+using LMSupply.Inference;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -55,15 +56,16 @@ internal sealed class SileroVad : IAsyncDisposable
     }
 
     public static async Task<SileroVad> LoadAsync(
-        string cacheDirectory, bool localFilesOnly, ExecutionProvider provider,
+        LMSupplyOptionsBase options, bool localFilesOnly,
         IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
     {
-        var path = await FetchAsync(cacheDirectory, localFilesOnly, progress, cancellationToken);
+        var path = await FetchAsync(options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory(), localFilesOnly, progress, cancellationToken);
 
         // A 2 MB recurrent model run one 32 ms window at a time: a GPU only adds a transfer per window, so Auto is the CPU.
+        // For the same reason one thread is the default: there is nothing in a window to share out.
         var session = await OnnxSessionFactory.CreateAsync(
-            path, provider == ExecutionProvider.Auto ? ExecutionProvider.Cpu : provider,
-            configureOptions: null, progress, cancellationToken);
+            path, options.Provider == ExecutionProvider.Auto ? ExecutionProvider.Cpu : options.Provider,
+            session => session.ApplyCommonOptions(options.LogLevel, options.ThreadCount ?? 1), progress, cancellationToken);
         return new SileroVad(session);
     }
 

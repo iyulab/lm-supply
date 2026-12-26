@@ -329,6 +329,11 @@ foreach (var turn in result.Turns)
 - The models are the same pair and the same cache. `LocalSpeakerDiarizer.IsDownloadedAsync` (no request, writes
   nothing), `DownloadAsync` (fetch without loading) and `DownloadSizeBytes` (32.5 MB) serve an install or consent step;
   `SpeakerDiarizerOptions.DisableAutoDownload` refuses a download.
+- On the CPU the windows of a recording run in parallel, one thread each: half the logical processors, at most 16, or
+  `SpeakerDiarizerOptions.ThreadCount` (`TranscriberOptions.ThreadCount` for `Diarize = true`). Each takes about 10 MB
+  while it runs. The turns do not depend on the number. An 87 s recording takes about 8 s with 16 and about 60 s of CPU
+  time with any number, so `ThreadCount = 1` takes about as long as the recording. The number holds for each call:
+  concurrent calls each use it.
 - One loaded diarizer serves concurrent calls. The recording is decoded into memory, so very long recordings take
   memory in proportion to their length (16 kHz mono floats: about 3.8 MB a minute).
 - There is no overload for raw samples: decode or resample to a container first (a WAV header is enough) — the input
@@ -365,7 +370,8 @@ foreach (var span in result.Segments)
   read; audio that is empty or no readable format throws `InvalidDataException`.
 - `LocalVoiceActivityDetector.IsDownloadedAsync` (no request, writes nothing), `DownloadAsync` and `DownloadSizeBytes`
   serve an install or consent step; `VoiceActivityDetectorOptions.DisableAutoDownload` refuses a download. One loaded
-  detector serves concurrent calls, and the recording is decoded into memory like the diarizer's.
+  detector serves concurrent calls, and the recording is decoded into memory like the diarizer's. It runs on one thread
+  unless `ThreadCount` says otherwise; more do not make it faster.
 - This finds speech; it does not remove noise, and transcription does not use it — pass a transcriber the spans you want
   read. The model can take music or singing for speech; raise `Threshold` to be stricter.
 

@@ -20,7 +20,7 @@ public class DiarizationMeetingConformanceTests
         LocalTranscriber.LoadAsync("default", cancellationToken: ct);
 
     private static Task<SpeakerDiarizer> DiarizerAsync(CancellationToken ct) =>
-        SpeakerDiarizer.LoadAsync(CacheManager.GetDefaultCacheDirectory(), localFilesOnly: false, ExecutionProvider.Cpu, progress: null, ct);
+        SpeakerDiarizer.LoadAsync(new SpeakerDiarizerOptions { Provider = ExecutionProvider.Cpu }, localFilesOnly: false, progress: null, ct);
 
     /// <summary>One line of each voice, picked by its words, must carry three different labels.</summary>
     private static void ShouldSeparateTheThreeVoices(TranscriptionResult result)
