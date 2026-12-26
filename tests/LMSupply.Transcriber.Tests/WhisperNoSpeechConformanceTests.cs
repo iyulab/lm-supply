@@ -1,0 +1,83 @@
+using AwesomeAssertions;
+using LMSupply.Transcriber.Audio;
+
+namespace LMSupply.Transcriber.Tests;
+
+/// <summary>
+/// The no-speech probability of a real Whisper model (excluded from CI via <c>Category=Integration</c>; the model is
+/// downloaded on first run): near 1 for noise and near 0 for speech, so noise is not written as words. Read after the
+/// language and task tokens, where it was taken before, it is 0 for both.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class WhisperNoSpeechConformanceTests
+{
+    private const string Model = "onnx-community/whisper-base";
+    private const int Rate = AudioProcessor.WhisperSampleRate;
+
+    [Fact]
+    public async Task NoiseAlone_WritesNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var model = await LocalTranscriber.LoadAsync(Model, cancellationToken: ct);
+
+        var result = await model.TranscribeAsync(Wav(Noise(40)), cancellationToken: ct);
+        var kept = await model.TranscribeAsync(Wav(Noise(40)), new TranscribeOptions { NoSpeechThreshold = 2f, Seed = 1 }, ct);
+
+        result.Segments.Should().BeEmpty();
+        result.Text.Should().BeEmpty();
+        kept.Segments.Should().NotBeEmpty("without the threshold the model writes something for noise");
+        kept.Segments.Should().OnlyContain(s => s.NoSpeechProb > 0.6f);
+    }
+
+    [Fact]
+    public async Task SpeechBetweenNoise_IsKept_InItsOwnLanguage()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var model = await LocalTranscriber.LoadAsync(Model, cancellationToken: ct);
+        var speech = await AudioProcessor.LoadAudioAsync(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "korean-meeting-notice-11s.wav"), ct);
+
+        var result = await model.TranscribeAsync(Wav([.. Noise(30), .. speech, .. Noise(35)]), cancellationToken: ct);
+
+        result.Language.Should().Be("ko", "the first window is noise and says nothing about the language");
+        result.Text.Should().Contain("회의").And.Contain("팀장");
+        result.Segments.Should().OnlyContain(s => s.NoSpeechProb < 0.2f && s.Start >= 29 && s.Start < 45);
+    }
+
+    // Quiet pink-like noise: white noise through a one-pole low-pass, the same samples every time.
+    private static float[] Noise(int seconds)
+    {
+        var random = new Random(7);
+        var samples = new float[seconds * Rate];
+        var state = 0f;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            state = 0.9f * state + 0.1f * (float)(random.NextDouble() * 2 - 1);
+            samples[i] = 0.01f * state;
+        }
+
+        return samples;
+    }
+
+    private static byte[] Wav(float[] samples)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(36 + samples.Length * 2);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(Rate);
+        writer.Write(Rate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(samples.Length * 2);
+        foreach (var sample in samples)
+            writer.Write((short)Math.Clamp(sample * 32767f, short.MinValue, short.MaxValue));
+        writer.Flush();
+        return stream.ToArray();
+    }
+}

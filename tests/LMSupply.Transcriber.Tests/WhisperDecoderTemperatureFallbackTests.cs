@@ -140,6 +140,19 @@ public class WhisperDecoderTemperatureFallbackTests
     }
 
     [Fact]
+    public async Task WordsWrittenForNoiseWithConfidence_AreNoSpeechAllTheSame()
+    {
+        var noise = Result(compression: 6.4f, avgLogProb: -0.7f, noSpeech: 0.61f);
+
+        var (_, temperatures) = await RunAsync(new TranscribeOptions(), noise);
+
+        temperatures.Should().Equal(0f);
+        WhisperDecoder.HoldsNoSpeech(noise, null).Should().BeTrue();
+        WhisperDecoder.HoldsNoSpeech(noise, new TranscribeOptions { NoSpeechThreshold = 1.1f }).Should().BeFalse();
+        WhisperDecoder.HoldsNoSpeech(Result(compression: 1.0f, avgLogProb: -2.0f, noSpeech: 0.1f), null).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task WithoutALogProbThreshold_OnlyCompressionDecides()
     {
         var (_, temperatures) = await RunAsync(new TranscribeOptions { LogProbThreshold = null }, Unsure);

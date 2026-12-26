@@ -301,7 +301,16 @@ internal sealed class WhisperDecoder
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var lastLogits = await RunDecoderStepAsync(tokens, encoderOutput, encoderShape, cache, cancellationToken);
+            // The no-speech token is predicted right after start-of-transcript. The position the text starts from comes after
+            // the language and task tokens, where the model has already been told to transcribe and the probability is near 0.
+            var first = tokens.Count == initialTokens.Length;
+            var (lastLogits, startLogits) = await RunDecoderStepAsync(
+                tokens, encoderOutput, encoderShape, cache,
+                first ? Array.LastIndexOf(initialTokens, _tokenizer.StartOfTranscriptToken) : null, cancellationToken);
+            if (first)
+            {
+                chunkNoSpeechProb = startLogits is null ? null : ComputeNoSpeechProb(startLogits);
+            }
 
             // Argmax at temperature 0, a draw above it -- after the hallucination guard and the
             // timestamp rules have filtered the logits.
@@ -316,14 +325,6 @@ internal sealed class WhisperDecoder
             if (!_tokenizer.IsSpecialToken(nextToken))
             {
                 currentSegmentLogProbs.Add(logProb);
-            }
-
-            // No-speech probability is read at the first decoder step. (Language is NOT read here:
-            // with a language token in the prompt the first generated token is never a language
-            // token, and without one the model never emits it either -- see DetectLanguageAsync.)
-            if (tokens.Count == initialTokens.Length)
-            {
-                chunkNoSpeechProb = ComputeNoSpeechProb(lastLogits);
             }
 
             // Check for end of text
@@ -505,15 +506,13 @@ internal sealed class WhisperDecoder
     /// <summary>
     /// Whether a window's result should be decoded again: its text compresses above
     /// <see cref="TranscribeOptions.CompressionRatioThreshold"/>, or its tokens average below
-    /// <see cref="TranscribeOptions.LogProbThreshold"/> — unless it is silence (no-speech probability
-    /// above <see cref="TranscribeOptions.NoSpeechThreshold"/> and low log-probability), which the
-    /// reference decoder does not re-decode.
+    /// <see cref="TranscribeOptions.LogProbThreshold"/> — unless it holds no speech
+    /// (<see cref="HoldsNoSpeech"/>).
     /// </summary>
     internal static bool NeedsFallback(DecodingResult result, TranscribeOptions? options)
     {
         var compressionThreshold = options?.CompressionRatioThreshold ?? 2.4f;
         var logProbThreshold = options is null ? DefaultLogProbThreshold : options.LogProbThreshold;
-        var noSpeechThreshold = options?.NoSpeechThreshold ?? 0.6f;
 
         var tooRepetitive = result.CompressionRatio > compressionThreshold;
         var tooUnsure = logProbThreshold is { } threshold && result.AvgLogProb < threshold;
@@ -522,11 +521,17 @@ internal sealed class WhisperDecoder
             return false;
         }
 
-        var silence = logProbThreshold is { } silenceThreshold
-            && result.NoSpeechProb > noSpeechThreshold
-            && result.AvgLogProb < silenceThreshold;
-        return !silence;
+        // What is written for a window without speech is left out, so there is nothing to decode better.
+        return !HoldsNoSpeech(result, options);
     }
+
+    /// <summary>
+    /// Whether a window's no-speech probability is above <see cref="TranscribeOptions.NoSpeechThreshold"/>. The probability
+    /// decides alone: the reference decoder also asks that the words be unlikely, and so keeps what the model writes for
+    /// noise with confidence.
+    /// </summary>
+    internal static bool HoldsNoSpeech(DecodingResult result, TranscribeOptions? options)
+        => result.NoSpeechProb > (options?.NoSpeechThreshold ?? 0.6f);
 
     internal static void ValidateSamplingOptions(TranscribeOptions? options)
     {
@@ -561,9 +566,22 @@ internal sealed class WhisperDecoder
         long[] encoderShape,
         WhisperDecoderCache? cache,
         CancellationToken cancellationToken)
+        => (await RunDecoderStepAsync(tokens, encoderOutput, encoderShape, cache, alsoAt: null, cancellationToken)).Last;
+
+    /// <summary>
+    /// The same step, with the logits after the token at <paramref name="alsoAt"/> as well — null when the export emits the
+    /// last position only.
+    /// </summary>
+    private async Task<(float[] Last, float[]? At)> RunDecoderStepAsync(
+        List<int> tokens,
+        float[] encoderOutput,
+        long[] encoderShape,
+        WhisperDecoderCache? cache,
+        int? alsoAt,
+        CancellationToken cancellationToken)
     {
         cache?.BeginStep();
-        var (logits, session, present) = await _decoderSession.RunWithRecoveryAsync((session, runOptions) =>
+        var (logits, at, session, present) = await _decoderSession.RunWithRecoveryAsync((session, runOptions) =>
         {
             var keep = cache is not null && !_decoderSession.IsGpuActive;
             var continues = keep && ReferenceEquals(cache!.Session, session);
@@ -602,7 +620,8 @@ internal sealed class WhisperDecoder
                 var values = new Dictionary<string, OrtValue>(kept.Count);
                 for (var i = 0; i < kept.Count; i++)
                     values[kept[i]] = results[i + 1];
-                return (ExtractLastPositionLogits(results[0]), session, values);
+                var extra = alsoAt is { } position ? ExtractPositionLogits(results[0], position) : null;
+                return (ExtractLastPositionLogits(results[0]), extra, session, values);
             }
             finally
             {
@@ -612,7 +631,7 @@ internal sealed class WhisperDecoder
         }, cancellationToken: cancellationToken);
 
         cache?.EndStep(present.Count > 0 ? session : null, present);
-        return logits;
+        return (logits, at);
     }
 
     private static bool IsEncoderPast(string name) => name.Contains(".encoder.", StringComparison.Ordinal);
@@ -636,6 +655,17 @@ internal sealed class WhisperDecoder
             throw new InvalidOperationException($"Unexpected logits shape: [{string.Join(", ", shape)}]");
 
         return logits.GetTensorDataAsSpan<float>()[^(int)shape[^1]..].ToArray();
+    }
+
+    // The logits after one position of a [batch, seq_len, vocab] output; null for an output without that position.
+    private static float[]? ExtractPositionLogits(OrtValue logits, int position)
+    {
+        var shape = logits.GetTensorTypeAndShape().Shape;
+        if (shape.Length != 3 || position >= shape[1])
+            return null;
+
+        var vocabulary = (int)shape[2];
+        return logits.GetTensorDataAsSpan<float>().Slice(position * vocabulary, vocabulary).ToArray();
     }
 
     /// <summary>
@@ -1050,13 +1080,13 @@ internal sealed class WhisperDecoder
 
     /// <summary>
     /// Computes the probability that the current audio chunk contains no speech.
-    /// Uses the no_speech token (50362) softmax probability over the full vocabulary.
+    /// Uses the no-speech token's softmax probability over the full vocabulary; null when the model has no such token.
     /// </summary>
-    private float ComputeNoSpeechProb(float[] logits)
+    private float? ComputeNoSpeechProb(float[] logits)
     {
         var noSpeechToken = _tokenizer.NoSpeechToken;
         if (noSpeechToken >= logits.Length)
-            return 0f;
+            return null;
 
         var max = float.NegativeInfinity;
         for (int i = 0; i < logits.Length; i++)

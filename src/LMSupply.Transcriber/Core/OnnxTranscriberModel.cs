@@ -120,7 +120,6 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         var segmentId = 0;
         string? lastYieldedText = null;
         var compressionThreshold = options?.CompressionRatioThreshold ?? 2.4f;
-        var noSpeechThreshold = options?.NoSpeechThreshold ?? 0.6f;
 
         await foreach (var window in DecodeWindowsAsync(samples, options, cancellationToken))
         {
@@ -136,10 +135,6 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
                 var ratio = segment.CompressionRatio
                     ?? SegmentPostProcessor.ComputeCompressionRatio(trimmedText);
                 if (ratio > compressionThreshold)
-                    continue;
-
-                // Skip high no-speech probability
-                if (segment.NoSpeechProb.HasValue && segment.NoSpeechProb.Value > noSpeechThreshold)
                     continue;
 
                 lastYieldedText = trimmedText;
@@ -188,12 +183,15 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         string? language = null;
         float? languageProbability = null;
 
+        var languageHeard = false;
         await foreach (var window in DecodeWindowsAsync(samples, options, cancellationToken))
         {
-            if (language is null)
+            // The language of the first window that holds speech; of the first window when none does.
+            if (language is null || (!languageHeard && window.HoldsSpeech))
             {
                 language = window.Language;
                 languageProbability = window.LanguageProbability;
+                languageHeard = window.HoldsSpeech;
             }
 
             foreach (var segment in window.Segments)
@@ -220,14 +218,14 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
 
     // One window's final segments, already on the input's timeline.
     private sealed record DecodedWindow(
-        IReadOnlyList<TranscriptionSegment> Segments, string Language, float? LanguageProbability);
+        IReadOnlyList<TranscriptionSegment> Segments, string Language, float? LanguageProbability, bool HoldsSpeech);
 
     /// <summary>
     /// Decodes the input window by window. Audio of up to 30 s is one window. Longer audio is decoded
     /// with timestamp tokens and each window starts where the previous one's last closed segment ended
     /// (<see cref="LongFormSeek"/>), so speech a window boundary cut through is decoded again whole
-    /// instead of being lost. The language is identified once, on the first window, and reused for the
-    /// rest of the input (Whisper's reference behaviour); a hint in options bypasses identification.
+    /// instead of being lost. A window without speech is passed over whole. The language is identified once, on the first
+    /// window that holds speech, and reused for the rest of the input; a hint in options bypasses identification.
     /// </summary>
     private async IAsyncEnumerable<DecodedWindow> DecodeWindowsAsync(
         float[] samples,
@@ -247,6 +245,16 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
             var length = Math.Min(AudioProcessor.NumSamples, samples.Length - start);
             var window = samples.AsSpan(start, length).ToArray();
             var (decoded, detected) = await TranscribeWindowAsync(window, windowOptions, language, cancellationToken);
+            if (WhisperDecoder.HoldsNoSpeech(decoded, windowOptions))
+            {
+                Trace.TraceInformation(
+                    $"[OnnxTranscriberModel] No speech in the window at {start / (double)AudioProcessor.WhisperSampleRate:F2}s " +
+                    $"(p={decoded.NoSpeechProb:F2}).");
+                yield return new DecodedWindow([], decoded.Language, decoded.LanguageProbability, HoldsSpeech: false);
+                start = LongFormSeek.Plan(start, length, samples.Length, 0, 0, null).NextStart;
+                continue;
+            }
+
             language ??= detected;
 
             var step = LongFormSeek.Plan(
@@ -274,7 +282,7 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
                 kept.Add(CopyWith(decoded.Segments[i], i, offset));
             }
 
-            yield return new DecodedWindow(kept, decoded.Language, decoded.LanguageProbability);
+            yield return new DecodedWindow(kept, decoded.Language, decoded.LanguageProbability, HoldsSpeech: true);
             start = step.NextStart;
         }
         while (start < samples.Length);

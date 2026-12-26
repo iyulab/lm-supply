@@ -192,9 +192,8 @@ public sealed class TranscribeOptions
 
     /// <summary>
     /// Gets or sets the no-speech probability threshold.
-    /// Segments with no-speech probability above this are skipped. A window above it whose average
-    /// log-probability is also below <see cref="LogProbThreshold"/> is taken as silence and is not
-    /// decoded again.
+    /// A window of up to 30 seconds with a no-speech probability above this is skipped: nothing is written for it, and the
+    /// language is not taken from it. Above 1 nothing is skipped.
     /// <para>Default: 0.6</para>
     /// </summary>
     public float NoSpeechThreshold { get; set; } = 0.6f;

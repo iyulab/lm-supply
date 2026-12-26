@@ -42,6 +42,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Fixed
 
+- **Noise and silence are no longer transcribed as words.** `TranscriptionSegment.NoSpeechProb` was read at the wrong decoder position and was 0.00 for everything, so `NoSpeechThreshold` never skipped anything. It is now the model's no-speech probability, or null when the export does not give one. **Breaking by observation**: a window above the threshold (0.6) has no segment, is not decoded again at higher temperatures, and does not set the language of the recording — the first window that holds speech does. **Migration**: `NoSpeechThreshold` above 1 keeps every window.
+
 - **An image in a chat message reaches the model.** `ChatMessage.UserWithImage`, `UserWithContent` and an image `DataContent` or `UriContent` through `AsChatClient()` were accepted, and the request to llama-server carried the text alone, so the model answered as if there had been no image. The image is now sent. **Breaking**: a model that cannot read it (a GGUF model loaded without a projector, or an ONNX model) throws the new `ImageInputNotSupportedException` instead of answering from the text; load with `ImageInput = true`, or leave the image out.
 
 - **A projector file whose name ends in `-mmproj.gguf` is no longer taken for a model.** In a repository with such names the smaller of the two files, or the one that fit, could be the projector.
