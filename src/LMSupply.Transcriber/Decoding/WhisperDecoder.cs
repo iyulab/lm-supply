@@ -295,6 +295,15 @@ internal sealed class WhisperDecoder
 
         using var cache = _isMergedModel ? new WhisperDecoderCache() : null;
 
+        // After a prompt the probability says less about the audio: clear speech read 0.68 behind a list of names. It is
+        // read without the prompt then, at the cost of one step.
+        var prompted = initialTokens[0] == _tokenizer.StartOfPrevToken;
+        if (prompted)
+        {
+            chunkNoSpeechProb = ComputeNoSpeechProb(await RunDecoderStepAsync(
+                [_tokenizer.StartOfTranscriptToken], encoderOutput, encoderShape, cache: null, cancellationToken));
+        }
+
         // Autoregressive generation loop
         var tokenLimit = ComputeTokenLimit(_maxLength, initialTokens.Length, options);
         while (tokens.Count < tokenLimit)
@@ -303,7 +312,7 @@ internal sealed class WhisperDecoder
 
             // The no-speech token is predicted right after start-of-transcript. The position the text starts from comes after
             // the language and task tokens, where the model has already been told to transcribe and the probability is near 0.
-            var first = tokens.Count == initialTokens.Length;
+            var first = !prompted && tokens.Count == initialTokens.Length;
             var (lastLogits, startLogits) = await RunDecoderStepAsync(
                 tokens, encoderOutput, encoderShape, cache,
                 first ? Array.LastIndexOf(initialTokens, _tokenizer.StartOfTranscriptToken) : null, cancellationToken);

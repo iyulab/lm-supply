@@ -244,7 +244,8 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
 
             var length = Math.Min(AudioProcessor.NumSamples, samples.Length - start);
             var window = samples.AsSpan(start, length).ToArray();
-            var (decoded, detected) = await TranscribeWindowAsync(window, windowOptions, language, cancellationToken);
+            var (decoded, detected) = await TranscribeWindowAsync(
+                window, windowOptions, language, moreFollows: start + length < samples.Length, cancellationToken);
             if (WhisperDecoder.HoldsNoSpeech(decoded, windowOptions))
             {
                 Trace.TraceInformation(
@@ -308,6 +309,7 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         float[] samples,
         TranscribeOptions? options,
         LanguageDetection? knownLanguage,
+        bool moreFollows,
         CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken);
@@ -340,6 +342,20 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
             }
 
             var decoderResult = await RunDecoderAsync(encoderOutput, chunkDurationSeconds, options, language, cancellationToken);
+
+            // The prompt holds no timestamps, and the model may go on writing without any. Where its text stopped is then
+            // unknown, the window would count as used to its end, and the sentence the end cut through would be lost.
+            if (moreFollows && options?.InitialPrompt is not null && decoderResult.LastClosedSegmentEnd is null
+                && !WhisperDecoder.HoldsNoSpeech(decoderResult, options))
+            {
+                Trace.TraceInformation("[OnnxTranscriberModel] No timestamp in a window decoded with the prompt; decoding it without.");
+                var plain = await RunDecoderAsync(
+                    encoderOutput, chunkDurationSeconds, options.WithoutPrompt(), language, cancellationToken);
+                if (plain.LastClosedSegmentEnd is not null)
+                {
+                    decoderResult = plain;
+                }
+            }
 
             Trace.TraceInformation($"[OnnxTranscriberModel] Transcription result - Language: {decoderResult.Language}, " +
                 $"Probability: {decoderResult.LanguageProbability?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "N/A"}, " +

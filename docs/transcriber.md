@@ -176,6 +176,10 @@ It is encoded with the model's BPE merges and placed before the start-of-transcr
 `<|startofprev|>`, as Whisper does, for every 30-second window; only its last 223 tokens are used. It
 guides rather than forces: the audio still decides. Before v0.64.0 the option was accepted and ignored.
 
+In audio longer than 30 seconds the model can take the prompt as a cue to write a whole window without
+timestamps. The next window would then start at the wrong place, so that window is decoded again without
+the prompt, which does not guide the words in it.
+
 ### Temperature and fallback
 
 Each 30-second window is first decoded at `Temperature` — 0 (the default) is greedy, above 0 samples

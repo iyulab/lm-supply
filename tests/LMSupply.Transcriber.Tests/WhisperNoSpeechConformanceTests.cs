@@ -29,6 +29,23 @@ public sealed class WhisperNoSpeechConformanceTests
         kept.Segments.Should().OnlyContain(s => s.NoSpeechProb > 0.6f);
     }
 
+    // The probability is read without the prompt: behind one, clear speech read above the threshold.
+    [Fact]
+    public async Task APrompt_DoesNotChangeTheProbability()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var model = await LocalTranscriber.LoadAsync(Model, cancellationToken: ct);
+        var speech = await AudioProcessor.LoadAudioAsync(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "korean-meeting-notice-11s.wav"), ct);
+
+        var plain = await model.TranscribeAsync(Wav(speech), cancellationToken: ct);
+        var prompted = await model.TranscribeAsync(Wav(speech), new TranscribeOptions { InitialPrompt = "회의록. 참석자: 이서연, 김민준." }, ct);
+        var noise = await model.TranscribeAsync(Wav(Noise(40)), new TranscribeOptions { InitialPrompt = "회의록. 참석자: 이서연, 김민준." }, ct);
+
+        prompted.Segments[0].NoSpeechProb.Should().BeApproximately(plain.Segments[0].NoSpeechProb!.Value, 0.01f);
+        noise.Segments.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task SpeechBetweenNoise_IsKept_InItsOwnLanguage()
     {
