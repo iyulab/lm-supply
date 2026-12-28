@@ -6,6 +6,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+## [0.146.0] - 2026-12-28
+
 ### Added
 
 - **`GeneratorOptions.ImageInput` loads a GGUF vision model to read images.** The image projector (`mmproj`) of the model's repository is downloaded with the model and given to llama-server; for a local file the one beside it is used, and `ImageProjectorFile` names one of several. Download sizes, `IsModelDownloadedAsync` and `DescribeAsync` count it, and the GPU layers and context are chosen for the memory it leaves. `LlamaOptions.MultimodalProjector` still gives a path instead.
