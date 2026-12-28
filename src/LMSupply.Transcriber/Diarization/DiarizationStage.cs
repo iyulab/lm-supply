@@ -139,9 +139,8 @@ internal sealed class DiarizationStage : IAsyncDisposable
         try
         {
             return _diarizer ??= await SpeakerDiarizer.LoadAsync(
-                _options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory(),
+                _options,
                 _options.DisableAutoDownload,
-                _options.Provider,
                 progress,
                 cancellationToken);
         }

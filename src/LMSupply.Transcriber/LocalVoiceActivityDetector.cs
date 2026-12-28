@@ -26,8 +26,7 @@ public static class LocalVoiceActivityDetector
     {
         options = options?.Clone() ?? new VoiceActivityDetectorOptions();
         var vad = await SileroVad.LoadAsync(
-            CacheDirectoryOf(options), options.DisableAutoDownload, options.Provider,
-            LoadProgress.Begin(progress), cancellationToken);
+            options, options.DisableAutoDownload, LoadProgress.Begin(progress), cancellationToken);
         return new VoiceActivityDetectorModel(vad);
     }
 
