@@ -222,7 +222,8 @@ network, no runtime). It follows the same resolution, so it is about the *file t
 not the repository: `gguf:gemma4-e4b-q8_0` (Q8_0) is not downloaded just because
 `gguf:gemma4-e4b`'s Q4_0 file from the same repository is. Every shard of a split model must be
 cached. An ONNX model counts once a completed download of it is in the cache. `false` means the load
-*may* download; the answer never errs toward `true`.
+*may* download; the answer never errs toward `true`. An alias that does not exist (any more) throws `UnknownModelException`;
+a bare name that is no alias is taken for a Hugging Face repository, so it answers `false`.
 
 ```csharp
 if (!await LocalGenerator.IsModelDownloadedAsync("gguf:basic", options))

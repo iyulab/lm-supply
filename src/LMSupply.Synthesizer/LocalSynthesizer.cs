@@ -119,6 +119,7 @@ public static class LocalSynthesizer
     /// cache at the lengths the repository lists, or the voice is on local disk. Makes no network request; never errs toward
     /// <see langword="true"/>.
     /// </summary>
+    /// <exception cref="UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static async Task<bool> IsModelDownloadedAsync(
         string modelIdOrPath, SynthesizerOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -130,7 +131,7 @@ public static class LocalSynthesizer
             return await OnnxSynthesizerModel.PlanAsync(info, resolved, cancellationToken) is not { } plan
                    || plan.GetRemainingBytes(OnnxSynthesizerModel.CacheDirectory(resolved)) == 0;
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             return false;
         }

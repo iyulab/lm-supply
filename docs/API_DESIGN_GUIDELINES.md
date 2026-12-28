@@ -308,6 +308,7 @@ public class LMSupplyException : Exception
 
 // Domain-specific exceptions
 public class ModelNotFoundException : LMSupplyException
+public class UnknownModelException : ModelNotFoundException   // the name stands for no model; a download cannot help
 public class ModelLoadException : LMSupplyException
 public class InferenceException : LMSupplyException
 ```

@@ -273,16 +273,16 @@ internal static class GeneratorModelLoader
     }
 
     // "gguf:*" prefixed IDs are alias-only — passing one to HF would use "gguf" as the repo ID and get a 401.
-    private static void ThrowIfUnregisteredGgufAlias(string modelId)
+    internal static void ThrowIfUnregisteredGgufAlias(string modelId)
     {
         if (!modelId.StartsWith("gguf:", StringComparison.OrdinalIgnoreCase))
             return;
 
         var known = string.Join(", ", GgufModelRegistry.GetAliases());
-        throw new ArgumentException(
+        throw new LMSupply.Exceptions.UnknownModelException(
             $"'{modelId}' is not a registered GGUF alias. {(GgufModelRegistry.DescribeRetiredAlias(modelId) is { } retired ? retired + " " : "")}Known aliases: {known}. " +
             $"Register it in GgufModelRegistry or use a full HuggingFace repo ID (without the 'gguf:' prefix).",
-            nameof(modelId));
+            modelId, GgufModelRegistry.DescribeRetiredAlias(modelId));
     }
 
     /// <summary>

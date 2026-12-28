@@ -72,7 +72,7 @@ public class ModelTierLadderTests
 
         var load = () => LocalGenerator.LoadAsync(retired, new GeneratorOptions { DisableAutoDownload = true });
 
-        (await load.Should().ThrowAsync<ArgumentException>()).WithMessage($"*{replacement}*");
+        (await load.Should().ThrowAsync<UnknownModelException>()).WithMessage($"*{replacement}*");
     }
 
     [Fact]

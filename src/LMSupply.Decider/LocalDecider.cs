@@ -261,6 +261,7 @@ public static class LocalDecider
     /// the length the repository lists, or the model is a local file. Makes no network request; never errs toward
     /// <see langword="true"/>. The llama-server build is not checked — <see cref="DeciderArtifacts"/> checks it.
     /// </summary>
+    /// <exception cref="UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static async Task<bool> IsModelDownloadedAsync(
         string modelIdOrPath, DeciderOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -272,7 +273,7 @@ public static class LocalDecider
             return await PlanAsync(modelIdOrPath, options, cancellationToken).ConfigureAwait(false) is not { } planned
                    || planned.Plan.GetRemainingBytes(planned.CacheDirectory) == 0;
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             return false;
         }
@@ -330,7 +331,7 @@ public static class LocalDecider
 
         if (!target.Contains('/') || target.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ModelNotFoundException(
+            throw NoSuchModel(
                 $"Decider model not found: '{modelIdOrPath}'. Provide a local path to a .gguf file or a HuggingFace " +
                 "repository holding GGUF files (e.g. 'org/model-GGUF').",
                 modelIdOrPath);
@@ -344,4 +345,10 @@ public static class LocalDecider
 
     private static string CacheDirectory(DeciderOptions options) =>
         options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory();
+
+    // A missing local file is a file that is not there; any other name without a repository stands for no model.
+    private static ModelNotFoundException NoSuchModel(string message, string modelIdOrPath) =>
+        modelIdOrPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+            ? new ModelNotFoundException(message, modelIdOrPath)
+            : new UnknownModelException(message, modelIdOrPath);
 }

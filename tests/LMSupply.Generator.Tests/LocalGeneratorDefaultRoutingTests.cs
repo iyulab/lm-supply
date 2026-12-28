@@ -112,13 +112,13 @@ public class LocalGeneratorDefaultRoutingTests
     }
 
     [Fact]
-    public async Task LoadAsync_UnregisteredGgufPrefixedAlias_ThrowsDescriptiveArgumentException()
+    public async Task LoadAsync_UnregisteredGgufPrefixedAlias_ThrowsUnknownModelWithTheKnownAliases()
     {
         // "gguf:unknown-model" is gguf:-prefixed but not in the registry.
         // Before the fix: SplitQualifier split it to ("gguf", "unknown-model"),
         // then DownloadAsync("gguf") called HF API with repoId="gguf" and got 401.
-        // After the fix: ArgumentException with a helpful message listing known aliases.
-        var ex = await Assert.ThrowsAsync<ArgumentException>(
+        // After the fix: UnknownModelException with a helpful message listing known aliases.
+        var ex = await Assert.ThrowsAsync<LMSupply.Exceptions.UnknownModelException>(
             () => LocalGenerator.LoadAsync("gguf:unknown-model", cancellationToken: TestContext.Current.CancellationToken));
 
         ex.Message.Should().Contain("gguf:unknown-model");
@@ -161,7 +161,7 @@ public class LocalGeneratorDefaultRoutingTests
     [Fact]
     public async Task LoadWithFallbackChainAsync_AllFail_ThrowsAggregateException()
     {
-        // All candidates are unregistered gguf:* aliases → ArgumentException from LoadGgufAsync
+        // All candidates are unregistered gguf:* aliases → UnknownModelException from LoadGgufAsync
         var ex = await Assert.ThrowsAsync<AggregateException>(
             () => LocalGenerator.LoadWithFallbackChainAsync(["gguf:no-such-model-a", "gguf:no-such-model-b"], cancellationToken: TestContext.Current.CancellationToken));
 
@@ -199,11 +199,11 @@ public class LocalGeneratorDefaultRoutingTests
     [Fact]
     public async Task LoadAsync_AutoWithFailingPreferredModelId_FallsBackToAutoSelection()
     {
-        // "gguf:no-such-preferred-model" is unregistered → ArgumentException from LoadGgufAsync.
+        // "gguf:no-such-preferred-model" is unregistered → UnknownModelException from LoadGgufAsync.
         // LoadAutoAsync catches it (not OperationCanceledException) and falls through to standard
         // hardware-aware selection, which emits the [LocalGenerator.auto] trace line.
         //
-        // Invariant: LoadGgufAsync throws ArgumentException synchronously before any cancellation
+        // Invariant: LoadGgufAsync throws UnknownModelException synchronously before any cancellation
         // check (the guard at GeneratorModelLoader.cs:125-132 runs before any async I/O).
         // If a future refactor adds early ThrowIfCancellationRequested(), this test needs adjustment.
         var options = new GeneratorOptions

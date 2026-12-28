@@ -108,11 +108,15 @@ public static class LocalGenerator
             return Internal.GeneratorModelLoader.LoadFromPathAsync(modelId, options, modelId, configBasePath: null, progress, cancellationToken);
         }
 
-        // A name this catalog retired is not a Hugging Face repository: answer with what replaced it instead of a hub lookup.
-        if (!modelId.Contains('/') && GeneratorModelRegistry.Default.DescribeRetiredAlias(modelId) is { } retired)
-            throw new LMSupply.Exceptions.ModelNotFoundException($"Model '{modelId}' not found. {retired}", modelId);
-
+        ThrowIfRetired(modelId);
         return Internal.GeneratorModelLoader.LoadAsync(modelId, options, progress, cancellationToken);
+    }
+
+    // A name this catalog retired is not a Hugging Face repository: answer with what replaced it instead of a hub lookup.
+    private static void ThrowIfRetired(string modelId)
+    {
+        if (!modelId.Contains('/') && GeneratorModelRegistry.Default.DescribeRetiredAlias(modelId) is { } retired)
+            throw new LMSupply.Exceptions.UnknownModelException($"Model '{modelId}' not found. {retired}", modelId, retired);
     }
 
     /// <summary>
@@ -505,6 +509,7 @@ public static class LocalGenerator
     /// that picks a GGUF file, and <see cref="LMSupplyOptionsBase.CacheDirectory"/> where to look.
     /// </param>
     /// <param name="cancellationToken">Cancels the check.</param>
+    /// <exception cref="LMSupply.Exceptions.UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static Task<bool> IsModelDownloadedAsync(
         string modelId,
         GeneratorOptions? options = null,
@@ -557,6 +562,7 @@ public static class LocalGenerator
             return true;
         }
 
+        ThrowIfRetired(modelId);
         return Internal.ModelFormatDetector.Detect(modelId) == Models.ModelFormat.Onnx
             ? IsOnnxModelCached(modelId, resolvedModel?.Subfolder, cacheDir)
             : IsGgufModelCached(modelId, options, cacheDir);
@@ -701,8 +707,8 @@ public static class LocalGenerator
         }
 
         // An unregistered "gguf:" id cannot load at all; a raw repository id loads a cached GGUF first.
-        return !modelId.StartsWith("gguf:", StringComparison.OrdinalIgnoreCase)
-            && downloader.IsRepositoryModelCached(modelId)
+        Internal.GeneratorModelLoader.ThrowIfUnregisteredGgufAlias(modelId);
+        return downloader.IsRepositoryModelCached(modelId)
             && (!options.FindsImageProjector || downloader.IsProjectorCached(modelId, options.ImageProjectorFile));
     }
 

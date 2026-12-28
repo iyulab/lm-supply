@@ -273,13 +273,13 @@ public static class LocalEmbedder
             : hwPrefs;
     }
 
-    private static ModelNotFoundException UnknownModel(string modelIdOrPath) => new(
+    private static UnknownModelException UnknownModel(string modelIdOrPath) => new(
         $"Unknown model '{modelIdOrPath}'. " +
         (EmbedderModelRegistry.Default.DescribeRetiredAlias(modelIdOrPath) is { } retired ? retired + " " : "") +
         "Use a known catalog alias (e.g., 'default', 'entry'), " +
         "a HuggingFace repo ID (e.g., 'sentence-transformers/all-MiniLM-L6-v2'), " +
         "or a local path to an ONNX model file.",
-        modelIdOrPath);
+        modelIdOrPath, EmbedderModelRegistry.Default.DescribeRetiredAlias(modelIdOrPath));
 
     /// <summary>
     /// The vector-space revision <see cref="LoadAsync"/> would report for <paramref name="modelIdOrPath"/>,
@@ -670,6 +670,7 @@ public static class LocalEmbedder
     /// where to look.
     /// </param>
     /// <param name="cancellationToken">Cancels the check.</param>
+    /// <exception cref="UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static async Task<bool> IsModelDownloadedAsync(
         string modelIdOrPath,
         EmbedderOptions? options = null,
@@ -688,7 +689,7 @@ public static class LocalEmbedder
                 ? File.Exists(IsGgufModel(target) ? StripGgufPrefix(target) : target)
                 : plan.GetRemainingBytes(options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory()) == 0;
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             return false;
         }

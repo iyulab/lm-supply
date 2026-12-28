@@ -1067,6 +1067,11 @@ The same mode is available directly as `new HuggingFaceDownloader(cacheDir, loca
 `new ModelPathResolver(cacheDir, localFilesOnly: true)` (the `local_files_only` mode of `huggingface_hub`).
 Populate the cache once on a connected machine (e.g. `LocalReranker.DownloadModelAsync`) and copy it over.
 
+A name that stands for no model at all — a typo, or an alias the catalog retired — throws `UnknownModelException`, which derives from
+`ModelNotFoundException`; `IsModelDownloadedAsync` throws it too, where a model that is only not cached answers `false`. Offer a
+download for the second and not for the first: catch `UnknownModelException` before `ModelNotFoundException`. Its `Replacement` says
+what a retired alias became.
+
 `DisableAutoDownload` also covers the **llama-server** a GGUF model (Generator, Embedder, Reranker) runs on: the server comes
 from the llama-server cache, an external `LlamaServerUpdateOptions.ServerBinaryPath` or a cached `PinnedVersion`; a server that
 is not there throws `ModelNotFoundException` (`ModelId` `"llama-server"`), and no update check runs — not at load, not in the

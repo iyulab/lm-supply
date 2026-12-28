@@ -6,6 +6,15 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **`UnknownModelException` tells a name that stands for no model from a model that is not downloaded yet.** It derives from `ModelNotFoundException`, so a handler for that still catches it; `Replacement` says what a retired alias became. Every loader and download query throws it for a name that is no alias, no repository id and no local file.
+
+### Changed
+
+- **Breaking: `IsModelDownloadedAsync` throws `UnknownModelException` for such a name, in every package.** Captioner, Decider, Detector, Embedder, Generator, Reranker, Segmenter and Transcriber answered `false`, which reads as "offer the download"; Synthesizer, ImageGenerator and Translator already threw. `IsAvailableOfflineAsync` of the artifacts types follows it. Migration: catch it, or check the name against `GetAvailableModels()` first.
+- **Breaking: loading an unregistered `gguf:` alias throws `UnknownModelException`**, which is not an `ArgumentException` as before. Migration: catch the new type.
+
 ## [0.146.0] - 2026-12-28
 
 ### Added

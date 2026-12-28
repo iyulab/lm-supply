@@ -159,6 +159,7 @@ public static class LocalTranscriber
     /// <param name="modelIdOrPath">A model alias, HuggingFace id or local path, as for <c>LoadAsync</c>.</param>
     /// <param name="options">The options the load will use; not modified. <see cref="LMSupplyOptionsBase.CacheDirectory"/> is where to look.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static async Task<bool> IsModelDownloadedAsync(
         string modelIdOrPath,
         TranscriberOptions? options = null,
@@ -176,7 +177,7 @@ public static class LocalTranscriber
         {
             plan = await PlanDownloadAsync(options, cancellationToken);
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             // Never listed into this cache, or listed without a file (or its length) the load needs.
             return false;

@@ -65,6 +65,30 @@ public class ModelNotFoundException : LMSupplyException
 }
 
 /// <summary>
+/// Exception thrown when a name stands for no model: the catalog does not have it (or retired it), and it is neither a
+/// repository id nor an existing local file. A download cannot help; the name has to change. A model the catalog does
+/// have, but the cache does not, or a local model file that is missing, is a plain <see cref="ModelNotFoundException"/>.
+/// </summary>
+public class UnknownModelException : ModelNotFoundException
+{
+    /// <summary>
+    /// Gets the sentence that says what replaced the name, when the catalog retired it; otherwise <see langword="null"/>.
+    /// </summary>
+    public string? Replacement { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="UnknownModelException"/> class.
+    /// </summary>
+    /// <param name="message">The message that describes the error.</param>
+    /// <param name="modelId">The name that stands for no model.</param>
+    /// <param name="replacement">What replaced the name, when it was retired.</param>
+    public UnknownModelException(string message, string? modelId = null, string? replacement = null) : base(message, modelId)
+    {
+        Replacement = replacement;
+    }
+}
+
+/// <summary>
 /// Exception thrown when model loading fails (e.g., ONNX session creation error).
 /// </summary>
 public class ModelLoadException : LMSupplyException

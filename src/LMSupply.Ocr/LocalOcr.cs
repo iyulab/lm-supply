@@ -227,7 +227,7 @@ public static class LocalOcr
         {
             plans = await PlanDownloadsAsync(languageCode, options, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             return false;
         }
@@ -390,10 +390,10 @@ public static class LocalOcr
                 modelIdOrPath, options, progress, cancellationToken).ConfigureAwait(false);
         }
 
-        throw new ModelNotFoundException(
+        throw new UnknownModelException(
             $"Unknown detection model '{modelIdOrPath}'. {(OcrDetectionModelRegistry.Default.DescribeRetiredAlias(modelIdOrPath) is { } retired ? retired + " " : "")}" +
             "Use GetAvailableDetectionModels() to list available models, or provide a HuggingFace repo ID.",
-            modelIdOrPath);
+            modelIdOrPath, OcrDetectionModelRegistry.Default.DescribeRetiredAlias(modelIdOrPath));
     }
 
     private static async Task<(RecognitionModelInfo info, string modelPath, string dictPath)> ResolveRecognitionModelAsync(
@@ -462,7 +462,7 @@ public static class LocalOcr
                 modelIdOrPath, options, progress, cancellationToken).ConfigureAwait(false);
         }
 
-        throw new ModelNotFoundException(
+        throw new UnknownModelException(
             $"Unknown recognition model '{modelIdOrPath}'. Use GetAvailableRecognitionModels() to list available models, or provide a HuggingFace repo ID.",
             modelIdOrPath);
     }

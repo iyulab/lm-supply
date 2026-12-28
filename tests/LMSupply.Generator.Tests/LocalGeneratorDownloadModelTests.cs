@@ -35,7 +35,7 @@ public class LocalGeneratorDownloadModelTests
     {
         var act = () => LocalGenerator.DownloadModelAsync("gguf:not-a-registered-alias", cancellationToken: TestContext.Current.CancellationToken);
 
-        var ex = await act.Should().ThrowAsync<ArgumentException>(
+        var ex = await act.Should().ThrowAsync<LMSupply.Exceptions.UnknownModelException>(
             "a gguf: id that is not an alias must not be sent to HuggingFace as a repo id");
         ex.Which.Message.Should().Contain("Known aliases");
     }
