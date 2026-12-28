@@ -22,6 +22,8 @@ await using var model = await LocalEmbedder.LoadAsync("auto");  // Hardware-opti
 float[] embedding = await model.EmbedAsync("Hello, world!");
 ```
 
+Background article: [AI on your own computer, fitted to the machine](https://research.iyulab.com/en/technology/lm-supply/) ([한국어](https://research.iyulab.com/technology/lm-supply/)).
+
 LMSupply is designed around three core principles:
 
 ### 🪶 Minimal Footprint
