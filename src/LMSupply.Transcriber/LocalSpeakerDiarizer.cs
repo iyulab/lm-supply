@@ -27,8 +27,7 @@ public static class LocalSpeakerDiarizer
     {
         options = options?.Clone() ?? new SpeakerDiarizerOptions();
         var diarizer = await SpeakerDiarizer.LoadAsync(
-            CacheDirectoryOf(options), options.DisableAutoDownload, options.Provider,
-            LoadProgress.Begin(progress), cancellationToken);
+            options, options.DisableAutoDownload, LoadProgress.Begin(progress), cancellationToken);
         return new SpeakerDiarizerModel(diarizer);
     }
 

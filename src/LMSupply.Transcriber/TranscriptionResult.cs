@@ -82,7 +82,8 @@ public sealed class TranscriptionSegment
     public float? AvgLogProb { get; init; }
 
     /// <summary>
-    /// Gets the probability that this segment contains no speech.
+    /// Gets the probability that the window this segment was decoded from (up to 30 seconds) contains no speech, or null when
+    /// the model does not give one.
     /// </summary>
     public float? NoSpeechProb { get; init; }
 

@@ -35,6 +35,28 @@ public sealed class WhisperLongFormConformanceTests
         result.Text.Should().Contain("수고하셨습니다", "the clip's last words");
     }
 
+    /// <summary>
+    /// A prompt can lead the model to write a whole window without timestamps. The next window then started at the 30 s
+    /// boundary, and the sentence spoken at 26.8-30 s was gone.
+    /// </summary>
+    [Theory]
+    [InlineData("공기청정기, 필터, 신제품, 단가, 발주")]
+    [InlineData("회의록. 참석자: 이서연, 김민준.")]
+    public async Task WithAPrompt_EverySentenceIsTranscribedOnce(string prompt)
+    {
+        await using var model = await LocalTranscriber.LoadAsync("default", cancellationToken: TestContext.Current.CancellationToken);
+
+        var result = await model.TranscribeAsync(
+            s_fixture,
+            new TranscribeOptions { InitialPrompt = prompt },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        foreach (var spoken in new[] { "박서연 과장이 준비", "포장 디자인", "동영상 광고", "할인 쿠폰", "다음 회의는", "수고하셨습니다" })
+        {
+            result.Text.Split(spoken).Should().HaveCount(2, $"«{spoken}» is said once");
+        }
+    }
+
     [Fact]
     public async Task Segments_AreOrderedAndDoNotOverlap()
     {

@@ -160,6 +160,50 @@ public class CtcDecoderTests : IDisposable
             "a 95% read must not be reported as ~0.3% because a second softmax spread it across the vocabulary");
     }
 
+    // --- a space the blank outweighs ---
+    // Rows are "character, gap, character"; the gap is a blank whose second class is the space.
+
+    [Theory]
+    [InlineData("은", "4", 0.12f, "은 4")]    // before a number
+    [InlineData("5", "L", 0.12f, "5 L")]
+    [InlineData("로", "부", 0.03f, "로부")]    // inside a word
+    [InlineData("1", "2", 0.07f, "12")]
+    [InlineData(".", "담", 0.03f, ". 담")]    // Korean has a space after a full stop
+    [InlineData(".", "담", 0.01f, ".담")]
+    [InlineData(".", "7", 0.05f, ".7")]      // a decimal number
+    [InlineData(",", "2", 0.05f, ",2")]
+    [InlineData(".", "c", 0.05f, ".c")]      // an address
+    public void GreedyDecode_SpaceTheModelSawButDidNotRankFirst_IsKept(string before, string after, float space, string expected)
+    {
+        var dict = CreateDict(before, after, " ");
+        // blank=0, before=1, after=2, space=3
+        var probs = new float[5, 4];
+        probs[0, 1] = 1f;
+        probs[1, 0] = 1f;
+        probs[2, 0] = 1f - space; probs[2, 3] = space;
+        probs[3, 0] = 1f;
+        probs[4, 2] = 1f;
+
+        var (text, confidence) = CtcDecoder.GreedyDecode(probs, dict);
+
+        text.Should().Be(expected);
+        confidence.Should().BeApproximately(1f, 1e-4f, "a recovered space does not lower the score of the characters");
+    }
+
+    [Fact]
+    public void GreedyDecode_SpaceAlreadyRead_IsNotDoubled()
+    {
+        var dict = CreateDict("a", "b", " ");
+        var probs = new float[5, 4];
+        probs[0, 1] = 1f;
+        probs[1, 0] = 0.6f; probs[1, 3] = 0.4f;
+        probs[2, 3] = 1f;
+        probs[3, 0] = 0.6f; probs[3, 3] = 0.4f;
+        probs[4, 2] = 1f;
+
+        CtcDecoder.GreedyDecode(probs, dict).text.Should().Be("a b");
+    }
+
     [Fact]
     public void GreedyDecode_RawLogitsThatHappenToBeNonNegative_AreStillNormalized()
     {

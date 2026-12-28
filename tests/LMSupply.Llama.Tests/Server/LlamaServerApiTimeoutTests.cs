@@ -62,9 +62,9 @@ public sealed class LlamaServerApiTimeoutTests : IDisposable
     [Fact]
     public async Task ASlowBuildDownload_IsNotCutOffByTheApiTimeout()
     {
-        var handler = new Hub(apiHangs: false, assetDelay: TimeSpan.FromMilliseconds(600));
+        var handler = new Hub(apiHangs: false, assetDelay: TimeSpan.FromSeconds(3));
         using var http = new HttpClient(handler);
-        var options = new LlamaServerUpdateOptions { CacheDirectory = _dir, ApiTimeout = TimeSpan.FromMilliseconds(150) };
+        var options = new LlamaServerUpdateOptions { CacheDirectory = _dir, ApiTimeout = TimeSpan.FromSeconds(2) };
         await using var service = new LlamaServerUpdateService(options, http);
         using var guard = Guard();
 

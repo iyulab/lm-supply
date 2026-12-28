@@ -176,6 +176,10 @@ It is encoded with the model's BPE merges and placed before the start-of-transcr
 `<|startofprev|>`, as Whisper does, for every 30-second window; only its last 223 tokens are used. It
 guides rather than forces: the audio still decides. Before v0.64.0 the option was accepted and ignored.
 
+In audio longer than 30 seconds the model can take the prompt as a cue to write a whole window without
+timestamps. The next window would then start at the wrong place, so that window is decoded again without
+the prompt, which does not guide the words in it.
+
 ### Temperature and fallback
 
 Each 30-second window is first decoded at `Temperature` — 0 (the default) is greedy, above 0 samples
@@ -186,8 +190,13 @@ temperature raised by `TemperatureIncrementOnFallback`, up to 1.0 — Whisper's 
   a hallucination loop;
 - **too unsure**: its tokens average below `LogProbThreshold` (-1.0) log-probability.
 
-A window that looks like silence (no-speech probability above `NoSpeechThreshold` and low
-log-probability) is not decoded again. The first attempt that passes is kept. When none
+A window whose no-speech probability is above `NoSpeechThreshold` (0.6) holds no speech: it is not
+decoded again and nothing is written for it, so noise and silence do not come back as words, and the
+language is taken from the first window that holds speech. On Whisper Base and Small, noise and digital
+silence measure above 0.6, and speech below 0.1, three quiet seconds in a window of noise included. Set
+the threshold above 1 to keep such windows; `TranscriptionSegment.NoSpeechProb` gives the value.
+
+The first attempt that passes is kept. When none
 passes, the best one is: an attempt that is not too repetitive before one that is, then the highest
 average log-probability, then the earlier. Segments of the kept attempt still above
 `CompressionRatioThreshold` are dropped.
@@ -329,6 +338,11 @@ foreach (var turn in result.Turns)
 - The models are the same pair and the same cache. `LocalSpeakerDiarizer.IsDownloadedAsync` (no request, writes
   nothing), `DownloadAsync` (fetch without loading) and `DownloadSizeBytes` (32.5 MB) serve an install or consent step;
   `SpeakerDiarizerOptions.DisableAutoDownload` refuses a download.
+- On the CPU the windows of a recording run in parallel, one thread each: half the logical processors, at most 16, or
+  `SpeakerDiarizerOptions.ThreadCount` (`TranscriberOptions.ThreadCount` for `Diarize = true`). Each takes about 10 MB
+  while it runs. The turns do not depend on the number. An 87 s recording takes about 8 s with 16 and about 60 s of CPU
+  time with any number, so `ThreadCount = 1` takes about as long as the recording. The number holds for each call:
+  concurrent calls each use it.
 - One loaded diarizer serves concurrent calls. The recording is decoded into memory, so very long recordings take
   memory in proportion to their length (16 kHz mono floats: about 3.8 MB a minute).
 - There is no overload for raw samples: decode or resample to a container first (a WAV header is enough) — the input
@@ -365,7 +379,8 @@ foreach (var span in result.Segments)
   read; audio that is empty or no readable format throws `InvalidDataException`.
 - `LocalVoiceActivityDetector.IsDownloadedAsync` (no request, writes nothing), `DownloadAsync` and `DownloadSizeBytes`
   serve an install or consent step; `VoiceActivityDetectorOptions.DisableAutoDownload` refuses a download. One loaded
-  detector serves concurrent calls, and the recording is decoded into memory like the diarizer's.
+  detector serves concurrent calls, and the recording is decoded into memory like the diarizer's. It runs on one thread
+  unless `ThreadCount` says otherwise; more do not make it faster.
 - This finds speech; it does not remove noise, and transcription does not use it — pass a transcriber the spans you want
   read. The model can take music or singing for speech; raise `Threshold` to be stricter.
 

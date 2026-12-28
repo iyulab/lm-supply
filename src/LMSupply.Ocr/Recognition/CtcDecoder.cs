@@ -9,6 +9,16 @@ internal static class CtcDecoder
     private const float DistributionTolerance = 1e-3f;
 
     /// <summary>
+    /// The probability at which a space between two characters is taken although the blank is likelier there. The Korean
+    /// model gives a real space 0.1 to 0.5 where a number, a Latin letter or a full stop stands beside it, and a place
+    /// without a space almost always under 0.03, so taking only the likeliest class joins the words.
+    /// </summary>
+    private const float SpaceProbability = 0.1f;
+
+    /// <summary>The same after a punctuation mark and before a Hangul syllable, where Korean text has a space.</summary>
+    private const float SpaceProbabilityAfterPunctuation = 0.02f;
+
+    /// <summary>
     /// Performs greedy CTC decoding on model output.
     /// </summary>
     /// <param name="logits">Model output logits of shape [T, V] where T is sequence length and V is vocabulary size.</param>
@@ -61,7 +71,7 @@ internal static class CtcDecoder
         }
 
         // Decode using dictionary (handles blank removal and deduplication)
-        var text = dictionary.Decode(indices);
+        var text = dictionary.Decode(isDistribution ? RecoverSpaces(logits, indices, dictionary) : indices);
 
         // Calculate average confidence (excluding blank tokens)
         var validScores = indices
@@ -98,6 +108,48 @@ internal static class CtcDecoder
 
         return GreedyDecode(logits2D, dictionary);
     }
+
+    /// <summary>
+    /// The class of each timestep, with the space put back where the model gave it a real but not the highest probability:
+    /// between two characters read with only blanks between them.
+    /// </summary>
+    private static List<int> RecoverSpaces(float[,] probabilities, List<int> indices, CharacterDictionary dictionary)
+    {
+        var space = dictionary.GetIndex(" ");
+        if (space == dictionary.BlankIndex || space >= probabilities.GetLength(1))
+            return indices;
+
+        var result = new List<int>(indices);
+        var previous = -1; // the timestep of the last character
+        for (var t = 0; t < indices.Count; t++)
+        {
+            if (indices[t] == dictionary.BlankIndex)
+                continue;
+
+            if (previous >= 0 && t - previous > 1 && indices[previous] != space && indices[t] != space)
+            {
+                var best = previous + 1;
+                for (var gap = previous + 2; gap < t; gap++)
+                {
+                    if (probabilities[gap, space] > probabilities[best, space])
+                        best = gap;
+                }
+
+                var threshold = SpaceThreshold(dictionary.GetCharacter(indices[previous]), dictionary.GetCharacter(indices[t]));
+                if (probabilities[best, space] >= threshold)
+                    result[best] = space;
+            }
+
+            previous = t;
+        }
+
+        return result;
+    }
+
+    private static float SpaceThreshold(string before, string after) =>
+        before is "." or "," or "?" or "!" or ":" or ";" && after.Length == 1 && after[0] is >= '\uAC00' and <= '\uD7A3'
+            ? SpaceProbabilityAfterPunctuation
+            : SpaceProbability;
 
     private static float Softmax(float[,] logits, int timestep, int index)
     {
