@@ -6,6 +6,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Changed
+
+- **ONNX models on the CPU answer sooner and leave the other cores alone.** Without `ThreadCount`, a session's worker threads no longer spin-wait for work, as they already did not with it. On a 24-core desktop CPU, in milliseconds: 16 texts embedded 440 → 160, 16 documents reranked 580 → 190, one sentence of speech made 980 → 430, one image searched for objects 1,300 → 600, with a third to a tenth of the CPU time. The number of threads stays as it was.
+
 ### Fixed
 
 - **OCR keeps the spaces between Korean words, and reads long lines.** A space the model saw but did not rank first (beside a number, a Latin letter or a full stop) was dropped, so `압력은 3.5 bar` came out as `압력은3.5bar`. A line much longer than it is high was squeezed to 25 times its height whatever its length; it now keeps at least 70 % of its width. At 59 times its height a line had 35 % of its letters right, now 99 %. The recognized text of other languages with spaces can gain a space too.
