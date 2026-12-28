@@ -176,6 +176,10 @@ It is encoded with the model's BPE merges and placed before the start-of-transcr
 `<|startofprev|>`, as Whisper does, for every 30-second window; only its last 223 tokens are used. It
 guides rather than forces: the audio still decides. Before v0.64.0 the option was accepted and ignored.
 
+In audio longer than 30 seconds the model can take the prompt as a cue to write a whole window without
+timestamps. The next window would then start at the wrong place, so that window is decoded again without
+the prompt, which does not guide the words in it.
+
 ### Temperature and fallback
 
 Each 30-second window is first decoded at `Temperature` — 0 (the default) is greedy, above 0 samples
@@ -186,8 +190,13 @@ temperature raised by `TemperatureIncrementOnFallback`, up to 1.0 — Whisper's 
   a hallucination loop;
 - **too unsure**: its tokens average below `LogProbThreshold` (-1.0) log-probability.
 
-A window that looks like silence (no-speech probability above `NoSpeechThreshold` and low
-log-probability) is not decoded again. The first attempt that passes is kept. When none
+A window whose no-speech probability is above `NoSpeechThreshold` (0.6) holds no speech: it is not
+decoded again and nothing is written for it, so noise and silence do not come back as words, and the
+language is taken from the first window that holds speech. On Whisper Base and Small, noise and digital
+silence measure above 0.6, and speech below 0.1, three quiet seconds in a window of noise included. Set
+the threshold above 1 to keep such windows; `TranscriptionSegment.NoSpeechProb` gives the value.
+
+The first attempt that passes is kept. When none
 passes, the best one is: an attempt that is not too repetitive before one that is, then the highest
 average log-probability, then the earlier. Segments of the kept attempt still above
 `CompressionRatioThreshold` are dropped.

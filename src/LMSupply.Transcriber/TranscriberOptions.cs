@@ -113,7 +113,9 @@ public sealed class TranscribeOptions
     /// Gets or sets text the model reads as what came before the audio — names, terms, spelling and
     /// punctuation style the transcript should follow (e.g. "Attendees: Meena, Joon. Agenda: Q3 OKRs.").
     /// Placed before the start-of-transcript token behind <c>&lt;|startofprev|&gt;</c>, as Whisper does,
-    /// for every 30-second window; only its last 223 tokens are used. It guides; it does not force.
+    /// for every 30-second window; only its last 223 tokens are used. It guides; it does not force. In audio
+    /// longer than 30 seconds, a window the model writes without a single timestamp because of the prompt is
+    /// decoded again without it, since the transcript could not go on from the right place otherwise.
     /// Needs the model's BPE merges (<c>merges.txt</c> or <c>tokenizer.json</c>), which Whisper models ship.
     /// <para>Default: null</para>
     /// </summary>
@@ -192,9 +194,8 @@ public sealed class TranscribeOptions
 
     /// <summary>
     /// Gets or sets the no-speech probability threshold.
-    /// Segments with no-speech probability above this are skipped. A window above it whose average
-    /// log-probability is also below <see cref="LogProbThreshold"/> is taken as silence and is not
-    /// decoded again.
+    /// A window of up to 30 seconds with a no-speech probability above this is skipped: nothing is written for it, and the
+    /// language is not taken from it. Above 1 nothing is skipped.
     /// <para>Default: 0.6</para>
     /// </summary>
     public float NoSpeechThreshold { get; set; } = 0.6f;
@@ -255,6 +256,14 @@ public sealed class TranscribeOptions
     {
         var copy = (TranscribeOptions)MemberwiseClone();
         copy.WordTimestamps = true;
+        return copy;
+    }
+
+    /// <summary>A copy without <see cref="InitialPrompt"/> (memberwise, like <see cref="WithTimestampTokens"/>).</summary>
+    internal TranscribeOptions WithoutPrompt()
+    {
+        var copy = (TranscribeOptions)MemberwiseClone();
+        copy.InitialPrompt = null;
         return copy;
     }
 
