@@ -8,7 +8,7 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Changed
 
-- **ONNX models on the CPU answer sooner and leave the other cores alone.** Without `ThreadCount`, a session's worker threads no longer spin-wait for work, as they already did not with it. On a 24-core desktop CPU, in milliseconds: 16 texts embedded 440 → 160, 16 documents reranked 580 → 190, one sentence of speech made 980 → 430, one image searched for objects 1,300 → 600, with a third to a tenth of the CPU time. The number of threads stays as it was.
+- **ONNX models on the CPU answer sooner and leave the other cores alone.** Without `ThreadCount`, a session's worker threads no longer spin-wait for work, as they already did not with it. On a 24-core desktop CPU, in milliseconds: 16 texts embedded 440 → 160, 16 documents reranked 580 → 190, one sentence of speech made 980 → 430, one image searched for objects 1,300 → 600, with a third to a tenth of the CPU time. On four cores the gain is small, and one short text takes a few milliseconds longer (5 → 10). The number of threads stays as it was.
 
 ### Fixed
 
