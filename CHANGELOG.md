@@ -6,6 +6,18 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Fixed
+
+- **OCR keeps the spaces between Korean words, and reads long lines.** A space the model saw but did not rank first (beside a number, a Latin letter or a full stop) was dropped, so `압력은 3.5 bar` came out as `압력은3.5bar`. A line much longer than it is high was squeezed to 25 times its height whatever its length; it now keeps at least 70 % of its width. At 59 times its height a line had 35 % of its letters right, now 99 %. The recognized text of other languages with spaces can gain a space too.
+
+- **Noise and silence are no longer transcribed as words.** `TranscriptionSegment.NoSpeechProb` was read at the wrong decoder position and was 0.00 for everything, so `NoSpeechThreshold` never skipped anything. It is now the model's no-speech probability, or null when the export does not give one. **Breaking by observation**: a window above the threshold (0.6) has no segment, is not decoded again at higher temperatures, and does not set the language of the recording — the first window that holds speech does. **Migration**: `NoSpeechThreshold` above 1 keeps every window.
+
+- **`TranscribeOptions.InitialPrompt` no longer costs a sentence in audio longer than 30 seconds.** After a prompt Whisper can write a whole 30-second window without timestamps. The next window then started at the 30-second mark, and the sentence that mark cut through was missing. Such a window is now decoded again without the prompt, so the prompt does not guide the words in it. The no-speech probability is read without the prompt, which could raise it above the threshold for clear speech.
+
+- **Speaker diarization on the CPU is several times faster on a machine with many cores.** Its two small models ran one window at a time on ONNX Runtime's default thread pool, whose threads mostly waited for each other: on 32 logical processors an 87 s recording took 84 s and 750 s of CPU time. The windows now run in parallel with one thread each (8 s and about 60 s of CPU time there), half the logical processors at most 16 at once, and the peak memory of that run rose from 212 to 356 MB. The turns are the same.
+
+- **`ThreadCount` and `LogLevel` reach speaker diarization and voice activity detection.** `SpeakerDiarizerOptions`, `VoiceActivityDetectorOptions` and, for the diarization of a transcription, `TranscriberOptions` accepted them and the models ignored them. For diarization on the CPU `ThreadCount` is the number of windows that run at once. **Breaking by observation**: a low `ThreadCount` now slows diarization down, and a value below 1 throws `ArgumentOutOfRangeException` when the models load. **Migration**: leave `ThreadCount` unset for the default. Voice activity detection runs on one thread when it is unset.
+
 ## [0.146.0] - 2026-12-28
 
 ### Added
@@ -43,14 +55,6 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 - **Building from source needs the .NET 11 SDK** (`global.json` 11.0.100, rolling forward to the latest feature band). The packages still target `net10.0`, so consumers on .NET 10 are unaffected. CI now installs the SDK that `global.json` names.
 
 ### Fixed
-
-- **OCR keeps the spaces between Korean words, and reads long lines.** A space the model saw but did not rank first (beside a number, a Latin letter or a full stop) was dropped, so `압력은 3.5 bar` came out as `압력은3.5bar`. A line much longer than it is high was squeezed to 25 times its height whatever its length; it now keeps at least 70 % of its width. At 59 times its height a line had 35 % of its letters right, now 99 %. The recognized text of other languages with spaces can gain a space too.
-- **Noise and silence are no longer transcribed as words.** `TranscriptionSegment.NoSpeechProb` was read at the wrong decoder position and was 0.00 for everything, so `NoSpeechThreshold` never skipped anything. It is now the model's no-speech probability, or null when the export does not give one. **Breaking by observation**: a window above the threshold (0.6) has no segment, is not decoded again at higher temperatures, and does not set the language of the recording — the first window that holds speech does. **Migration**: `NoSpeechThreshold` above 1 keeps every window.
-
-- **`TranscribeOptions.InitialPrompt` no longer costs a sentence in audio longer than 30 seconds.** After a prompt Whisper can write a whole 30-second window without timestamps. The next window then started at the 30-second mark, and the sentence that mark cut through was missing. Such a window is now decoded again without the prompt, so the prompt does not guide the words in it. The no-speech probability is read without the prompt, which could raise it above the threshold for clear speech.
-- **Speaker diarization on the CPU is several times faster on a machine with many cores.** Its two small models ran one window at a time on ONNX Runtime's default thread pool, whose threads mostly waited for each other: on 32 logical processors an 87 s recording took 84 s and 750 s of CPU time. The windows now run in parallel with one thread each (8 s and about 60 s of CPU time there), half the logical processors at most 16 at once, and the peak memory of that run rose from 212 to 356 MB. The turns are the same.
-
-- **`ThreadCount` and `LogLevel` reach speaker diarization and voice activity detection.** `SpeakerDiarizerOptions`, `VoiceActivityDetectorOptions` and, for the diarization of a transcription, `TranscriberOptions` accepted them and the models ignored them. For diarization on the CPU `ThreadCount` is the number of windows that run at once. **Breaking by observation**: a low `ThreadCount` now slows diarization down, and a value below 1 throws `ArgumentOutOfRangeException` when the models load. **Migration**: leave `ThreadCount` unset for the default. Voice activity detection runs on one thread when it is unset.
 
 - **An image in a chat message reaches the model.** `ChatMessage.UserWithImage`, `UserWithContent` and an image `DataContent` or `UriContent` through `AsChatClient()` were accepted, and the request to llama-server carried the text alone, so the model answered as if there had been no image. The image is now sent. **Breaking**: a model that cannot read it (a GGUF model loaded without a projector, or an ONNX model) throws the new `ImageInputNotSupportedException` instead of answering from the text; load with `ImageInput = true`, or leave the image out.
 
