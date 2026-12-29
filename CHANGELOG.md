@@ -6,11 +6,21 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **An ONNX reranker can be loaded in a smaller build.** `RerankerOptions.QuantizationHint`, or a qualifier on the alias (`multilingual:int8`), picks among the builds a repository publishes beside its graph: `multilingual` at int8 is a 571 MB download instead of 2.3 GB. The word is matched to the file name first (`q4f16`, `qint8_avx512_vnni`), then to its level (`int8`, `fp16`, `q4`). `DownloadModelAsync`, `IsModelDownloadedAsync` and the download sizes follow it, and `GetModelInfo()` names the file and its size. A repository without such a build loads its graph as before, with a trace warning. **Breaking by observation**: the hint was read for GGUF models only; an ONNX reranker loaded with one now downloads that build, and with downloads disabled throws `ModelNotFoundException` until it is there. **Migration**: leave the hint out to keep the full-precision graph.
+
 ### Changed
+
+- **Breaking by observation: a reranker outside the catalog reads as much as its own files say.** A local `.onnx` file and a repository id were cut at 512 tokens whatever the model. The length is now read from `config.json` and `tokenizer_config.json` beside the tokenizer (512 when neither says), so a passage longer than 512 tokens gets another score, and takes longer. **Migration**: set `RerankerOptions.MaxSequenceLength = 512` for the old behaviour. `GetModelInfo().MaxSequenceLength` is the length in use, the option's when it is set.
 
 - **ONNX models on the CPU answer sooner and leave the other cores alone.** Without `ThreadCount`, a session's worker threads no longer spin-wait for work, as they already did not with it. On a 24-core desktop CPU, in milliseconds: 16 texts embedded 440 → 160, 16 documents reranked 580 → 190, one sentence of speech made 980 → 430, one image searched for objects 1,300 → 600, with a third to a tenth of the CPU time. On four cores the gain is small, and one short text takes a few milliseconds longer (5 → 10). The number of threads stays as it was.
 
 ### Fixed
+
+- **One long document no longer exhausts the memory when an ONNX model reranks.** The documents of a batch are padded to its longest, and attention takes memory with the square of that length: with `multilingual` (8,192 tokens), five documents of which one had 4,800 tokens asked for 7.5 GB at once. Documents are now batched by length, a batch taking no more than `BatchSize` inputs of 512 tokens would; a longer one is scored alone.
+
+- **A GGUF embedding model takes several texts in an array.** `EmbedAsync(string[])` threw `NotSupportedException`; only a `List<string>` worked.
 
 - **OCR keeps the spaces between Korean words, and reads long lines.** A space the model saw but did not rank first (beside a number, a Latin letter or a full stop) was dropped, so `압력은 3.5 bar` came out as `압력은3.5bar`. A line much longer than it is high was squeezed to 25 times its height whatever its length; it now keeps at least 70 % of its width. At 59 times its height a line had 35 % of its letters right, now 99 %. The recognized text of other languages with spaces can gain a space too.
 

@@ -22,7 +22,8 @@ public sealed class RerankerOptions : LMSupplyOptionsBase
     /// <summary>
     /// Gets or sets the maximum input sequence length, in tokens, of a query and one document together.
     /// A longer input is truncated: the document is cut at its end, and the query only when it takes more than half.
-    /// <para>Default: null — an ONNX model's own length (typically 512), a GGUF file's trained length up to 8,192.</para>
+    /// <para>Default: null — an ONNX model's own length (the catalog's, or for another model what its <c>config.json</c> and
+    /// <c>tokenizer_config.json</c> say, 512 when they do not), a GGUF file's trained length up to 8,192.</para>
     /// </summary>
     public int? MaxSequenceLength { get; set; }
 
@@ -38,7 +39,8 @@ public sealed class RerankerOptions : LMSupplyOptionsBase
     public bool DisableAutoDownload { get; set; }
 
     /// <summary>
-    /// Gets or sets the batch size for processing multiple documents.
+    /// Gets or sets how many documents an ONNX model scores at once, counted in inputs of up to 512 tokens. Longer ones are scored
+    /// fewer at a time, so that a batch takes no more memory; one that alone takes more is scored alone.
     /// Larger values are faster but use more memory.
     /// <para>Default: 32</para>
     /// </summary>

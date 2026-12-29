@@ -28,7 +28,7 @@ public sealed partial class LlamaServerClient
     {
         var request = new EmbeddingRequest
         {
-            Input = inputs.Count == 1 ? inputs[0] : inputs
+            Input = inputs.Count == 1 ? inputs[0] : inputs.ToList()
         };
 
         var json = JsonSerializer.Serialize(request, JsonOptions.TypeInfoOf(request));

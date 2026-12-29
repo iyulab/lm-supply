@@ -81,6 +81,26 @@ or embedder that used it, or an earlier `multilingual-fast` load): `auto` never 
 `advanced` and `multilingual` keep their weights in a separate `onnx/model.onnx_data` file next to the graph; it is downloaded
 with the model, and a cache that holds the graph without it is completed on the next load.
 
+### A smaller build of an ONNX model
+
+A repository can publish its graph at several precisions. Name one with `RerankerOptions.QuantizationHint` or after the alias:
+
+```csharp
+using LMSupply;
+using LMSupply.Reranker;
+
+// 571 MB instead of 2.3 GB, for a machine without a GPU
+await using var small = await LocalReranker.LoadAsync("multilingual:int8");
+
+// a repository id takes the option
+await using var other = await LocalReranker.LoadAsync(
+    "onnx-community/bge-reranker-v2-m3-ONNX", new RerankerOptions { QuantizationHint = "int8" });
+```
+
+The word is matched to the file name first (`q4f16`, `qint8_avx512_vnni`), then to its level (`int8`, `fp16`, `q4`). `DownloadModelAsync`,
+`IsModelDownloadedAsync` and the download sizes follow it. `balanced` and `advanced` publish full precision only: a hint they have no
+build for leaves the graph as it is and writes a trace warning; `GetModelInfo().OnnxFile` says which file was loaded.
+
 You can also use any HuggingFace cross-encoder model by its full ID:
 
 ```csharp
@@ -182,10 +202,11 @@ var options = new RerankerOptions
     // GPU/CPU execution provider
     Provider = ExecutionProvider.Auto,
 
-    // Maximum tokens of a query and one document together. null = the model's own length
+    // Maximum tokens of a query and one document together. null = the model's own length (for a model outside the
+    // table above: what its config.json and tokenizer_config.json say, else 512)
     MaxSequenceLength = 512,
 
-    // Batch size for processing multiple documents
+    // Documents scored at once, counted in inputs of up to 512 tokens; longer ones run fewer at a time
     BatchSize = 32,
 
     // Inference threads. null = a thread per physical core; a number = that many threads.

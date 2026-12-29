@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using LMSupply.Core.Download;
 using LMSupply.Reranker.Models;
 
 namespace LMSupply.Reranker.Infrastructure;
@@ -8,6 +10,8 @@ namespace LMSupply.Reranker.Infrastructure;
 /// </summary>
 internal sealed class ModelManager : IDisposable
 {
+    private const string ConfigFile = "config.json";
+
     private readonly HuggingFaceDownloader _downloader;
     private readonly string _cacheDir;
     private bool _disposed;
@@ -41,6 +45,43 @@ internal sealed class ModelManager : IDisposable
             if (path is not null)
                 progress?.Report(DownloadProgress.FileInPlace(CacheManager.ReportedFileName(path), path));
         }
+    }
+
+    /// <summary>
+    /// <paramref name="modelInfo"/> with the ONNX build <paramref name="quantizationHint"/> asks for, read from the repository's
+    /// file list: its graph, its external weights and their size. The model as it is when there is no hint, when it asks for
+    /// full precision, for a file on local disk, and when the repository has no such build.
+    /// </summary>
+    public async Task<RerankerModelInfo> SelectBuildAsync(
+        RerankerModelInfo modelInfo,
+        string? quantizationHint,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(modelInfo);
+        if (string.IsNullOrWhiteSpace(quantizationHint) || IsLocalPath(modelInfo.Id)
+            || quantizationHint.Trim().ToLowerInvariant() is "fp32" or "float32" or "full" or "default")
+        {
+            return modelInfo;
+        }
+
+        using var discovery = new ModelDiscoveryService(_cacheDir) { LocalFilesOnly = _downloader.LocalFilesOnly };
+        var files = await discovery.ListRepositoryFilesAsync(modelInfo.Id, cancellationToken: cancellationToken);
+        if (ModelDiscoveryService.SelectBuildOf(files, modelInfo.OnnxFile, quantizationHint) is not { } build)
+            return modelInfo;
+
+        if (build.Graph.Path.Equals(modelInfo.OnnxFile, StringComparison.OrdinalIgnoreCase))
+        {
+            Trace.TraceWarning(
+                $"[Reranker] '{modelInfo.Id}' has no '{quantizationHint}' build of {modelInfo.OnnxFile}; the graph itself is used.");
+            return modelInfo;
+        }
+
+        return modelInfo with
+        {
+            OnnxFile = build.Graph.Path,
+            OnnxDataFile = build.Weights?.Path,
+            SizeBytes = build.Graph.Size + (build.Weights?.Size ?? 0)
+        };
     }
 
     /// <summary>
@@ -80,7 +121,10 @@ internal sealed class ModelManager : IDisposable
         // The files already in place are reported once each; the downloader reports the ones it fetches.
         ReportInPlace(progress, modelExists ? modelPath : null, dataExists ? dataPath : null, tokenizerExists ? tokenizerPath : null);
 
-        if (modelExists && tokenizerExists && dataExists)
+        // A model outside the catalog says how much it reads in its own configuration.
+        var configMissing = modelInfo.IsLengthAssumed && !_downloader.LocalFilesOnly && !File.Exists(Path.Combine(tokenizerDir, ConfigFile));
+
+        if (modelExists && tokenizerExists && dataExists && !configMissing)
         {
             return new ModelPaths(modelPath, tokenizerPath);
         }
@@ -93,6 +137,7 @@ internal sealed class ModelManager : IDisposable
 
         var tokenizerFiles = new List<string>();
         if (!tokenizerExists) tokenizerFiles.Add(modelInfo.TokenizerFile);
+        if (configMissing) tokenizerFiles.Add(ConfigFile);
 
         // Also try to download tokenizer-specific files based on model architecture
         // BERT models use vocab.txt, XLM-RoBERTa models use sentencepiece.bpe.model
@@ -203,7 +248,9 @@ internal sealed class ModelManager : IDisposable
 
         var tokenizerRepo = modelInfo.TokenizerRepoId ?? modelInfo.Id;
         string[] weights = modelInfo.OnnxDataFile is null ? [modelInfo.OnnxFile] : [modelInfo.OnnxFile, modelInfo.OnnxDataFile];
-        string[] tokenizerFiles = [modelInfo.TokenizerFile, "vocab.txt", "sentencepiece.bpe.model"];
+        string[] tokenizerFiles = modelInfo.IsLengthAssumed
+            ? [modelInfo.TokenizerFile, ConfigFile, "vocab.txt", "sentencepiece.bpe.model"]
+            : [modelInfo.TokenizerFile, "vocab.txt", "sentencepiece.bpe.model"];
 
         if (tokenizerRepo == modelInfo.Id)
             return [await _downloader.PlanModelAsync(modelInfo.Id, [.. weights, .. tokenizerFiles], cancellationToken: cancellationToken)];

@@ -34,9 +34,16 @@ public sealed record RerankerModelInfo : IModelInfoBase, IModelMemoryInfo
     public required long Parameters { get; init; }
 
     /// <summary>
-    /// Gets the maximum input sequence length supported by the model.
+    /// Gets the maximum input length in tokens, of a query and one document together: what the model supports in the catalog,
+    /// and the length in use (<see cref="RerankerOptions.MaxSequenceLength"/> when set) in what a loaded model reports.
     /// </summary>
     public required int MaxSequenceLength { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="MaxSequenceLength"/> stands in for a length nobody stated: a model outside the catalog, whose own
+    /// configuration is read when it is loaded (<see cref="Infrastructure.ModelLength"/>).
+    /// </summary>
+    internal bool IsLengthAssumed { get; init; }
 
     /// <inheritdoc />
     int? IModelInfoBase.ContextLength => MaxSequenceLength;

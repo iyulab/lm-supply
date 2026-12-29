@@ -3,7 +3,7 @@ namespace LMSupply.Llama.Server;
 internal sealed class EmbeddingRequest
 {
     /// <summary>
-    /// Input text(s) to embed. Can be a single string or array of strings.
+    /// Input text(s) to embed: a <see cref="string"/> or a <see cref="List{T}"/> of them, the two types the JSON context knows.
     /// </summary>
     public required object Input { get; set; }
 

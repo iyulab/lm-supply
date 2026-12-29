@@ -454,6 +454,7 @@ public static class LocalReranker
         }
 
         using var manager = new ModelManager(cacheDir, autoDownload: true);
+        modelInfo = await manager.SelectBuildAsync(modelInfo, options.QuantizationHint, cancellationToken);
         await manager.EnsureModelAsync(modelInfo, progress, cancellationToken);
     }
 
@@ -559,6 +560,7 @@ public static class LocalReranker
         }
 
         using var manager = new ModelManager(cacheDir, autoDownload: !options.DisableAutoDownload);
+        modelInfo = await manager.SelectBuildAsync(modelInfo, options.QuantizationHint, cancellationToken);
         return await manager.PlanDownloadsAsync(modelInfo, cancellationToken);
     }
 

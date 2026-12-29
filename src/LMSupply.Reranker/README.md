@@ -39,7 +39,7 @@ foreach (var result in results)
 | `multilingual` | BGE Reranker v2-m3 | ~2.3GB | Unigram | 8K context, 100+ languages |
 | `multilingual-fast` | BGE Reranker v2-m3, GGUF Q4_K_M | ~440MB | (llama-server) | Same model as `multilingual`, quantized: a fraction of the download and CPU latency. Runs a llama-server process |
 
-Sizes are what a load downloads (the ONNX exports are fp32). `multilingual-fast` additionally fetches the
+Sizes are what a load downloads (the ONNX exports are fp32; `multilingual:int8` loads the 571 MB build of that model). `multilingual-fast` additionally fetches the
 llama-server binary on first use. Scores are on the same 0..1 scale on both routes, and
 `LocalReranker.IsModelDownloadedAsync` / `DownloadModelAsync` work for every alias above.
 

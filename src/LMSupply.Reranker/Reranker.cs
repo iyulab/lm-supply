@@ -180,24 +180,22 @@ public sealed class Reranker : IRerankerModel, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
 
         var allScores = new float[documents.Count];
-        var batchSize = _options.BatchSize;
+        var pairs = documents.ConvertAll(document => state.Tokenizer.EncodePair(query, document));
 
         // Each batch runs under its own inference bound (a cold GPU kernel init that hangs is
         // recovered by falling back to the next provider and retrying that batch once), so the
         // bound scales with one batch's work rather than with the caller's document count.
-        for (var offset = 0; offset < documents.Count; offset += batchSize)
+        foreach (var indexes in PairBatches.Split(pairs.ConvertAll(pair => pair.Length), _options.BatchSize))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var batchDocs = documents
-                .Skip(offset)
-                .Take(Math.Min(batchSize, documents.Count - offset))
-                .ToList();
+            var batch = new EncodedPairBatch(indexes.Length, indexes.Max(i => pairs[i].Length));
+            for (var i = 0; i < indexes.Length; i++)
+                batch.SetPair(i, pairs[indexes[i]], state.Tokenizer.PadTokenId);
 
-            var batch = state.Tokenizer.EncodePairBatch(query, batchDocs);
             var scores = await state.Inference.InferAsync(batch, cancellationToken);
-
-            Array.Copy(scores, 0, allScores, offset, scores.Length);
+            for (var i = 0; i < indexes.Length; i++)
+                allScores[indexes[i]] = scores[i];
         }
 
         return allScores;
@@ -230,14 +228,17 @@ public sealed class Reranker : IRerankerModel, IDisposable
             _options.CacheDirectory,
             !_options.DisableAutoDownload);
 
+        modelInfo = await modelManager.SelectBuildAsync(modelInfo, _options.QuantizationHint, cancellationToken);
         var modelPaths = await modelManager.EnsureModelAsync(modelInfo, _loadProgress, cancellationToken);
-
-        // Determine max sequence length
-        var maxLength = _options.MaxSequenceLength ?? modelInfo.MaxSequenceLength;
 
         // Initialize tokenizer using Text.Core with auto-detection
         // This supports WordPiece, Unigram, and BPE tokenizers
         var modelDir = Path.GetDirectoryName(modelPaths.TokenizerPath)!;
+
+        var maxLength = _options.MaxSequenceLength
+            ?? (modelInfo.IsLengthAssumed ? ModelLength.Read(modelDir) : null)
+            ?? modelInfo.MaxSequenceLength;
+        modelInfo = modelInfo with { MaxSequenceLength = maxLength };
         var tokenizer = await TokenizerFactory.CreateAutoPairAsync(modelDir, maxLength, cancellationToken);
 
         try
