@@ -751,6 +751,39 @@ public sealed class ModelDiscoveryService : IDisposable
     }
 
     /// <summary>
+    /// The build of one graph that <paramref name="hint"/> asks for: among the files beside <paramref name="onnxFile"/> named
+    /// after it (<c>model.onnx</c>, <c>model_int8.onnx</c>), the one whose suffix is the hint itself, else the first of the
+    /// quantization level the hint stands for, else <paramref name="onnxFile"/>. With it the external weights file it reads,
+    /// or <see langword="null"/>.
+    /// </summary>
+    internal static (RepoFile Graph, RepoFile? Weights)? SelectBuildOf(IReadOnlyList<RepoFile> files, string onnxFile, string hint)
+    {
+        var graph = files.FirstOrDefault(f => f.Path.Equals(onnxFile, StringComparison.OrdinalIgnoreCase));
+        var directory = Path.GetDirectoryName(onnxFile);
+        var stem = Path.GetFileNameWithoutExtension(onnxFile);
+        var named = $"{stem}_{hint.Trim().TrimStart('_')}";
+
+        var builds = files
+            .Where(f => f.Path.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Path.GetDirectoryName(f.Path), directory, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var selected = builds.Find(f => Path.GetFileNameWithoutExtension(f.Path).Equals(named, StringComparison.OrdinalIgnoreCase));
+        if (selected is null && ModelPreferences.ParseQuantizationHint(hint) is var level and not Quantization.Default)
+        {
+            selected = QuantizationLevelSuffixes(level)
+                .Select(suffix => builds.Find(f => Path.GetFileNameWithoutExtension(f.Path).Equals(stem + suffix, StringComparison.OrdinalIgnoreCase)))
+                .FirstOrDefault(f => f is not null);
+        }
+
+        selected ??= graph;
+        if (selected is null)
+            return null;
+
+        var weights = FindExternalDataFiles(files, [selected.Path]).FirstOrDefault();
+        return (selected, files.FirstOrDefault(f => f.Path.Equals(weights, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
     /// Test-accessible wrapper for SelectBestQuantizationVariants.
     /// </summary>
     internal static List<string> SelectBestVariantsForTest(

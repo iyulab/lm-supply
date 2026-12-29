@@ -128,6 +128,18 @@ public sealed class ModelManagerOfflineTests : IDisposable
         Assert.Contains("acme/reranker-tokenizer", ex.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task SelectBuild_Offline_WithoutAFileList_IsNotFound_AndOneAskedForAsItIs_NeedsNone()
+    {
+        Cache(Model.OnnxFile, "graph");
+        using var manager = new ModelManager(_cacheDir, autoDownload: false);
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Same(Model, await manager.SelectBuildAsync(Model, null, ct));
+        Assert.Same(Model, await manager.SelectBuildAsync(Model, "FP32", ct));
+        await Assert.ThrowsAsync<ModelNotFoundException>(() => manager.SelectBuildAsync(Model, "int8", ct));
+    }
+
     private void CacheIn(string repo, string file, string content)
     {
         var path = CacheManager.GetModelFilePath(_cacheDir, repo, file);

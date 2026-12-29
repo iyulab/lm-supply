@@ -103,7 +103,8 @@ public sealed class RerankerModelRegistry : ModelRegistryBase<RerankerModelInfo>
             AliasName = "local",
             DisplayName = $"Local: {fileName}",
             Parameters = 0,
-            MaxSequenceLength = 512, // Default assumption
+            MaxSequenceLength = 512,
+            IsLengthAssumed = true,
             SizeBytes = CacheManager.TryGetContentLength(fullPath, out var size) ? size : 0,
             OnnxFile = fileName,
             TokenizerFile = "tokenizer.json",
@@ -124,6 +125,7 @@ public sealed class RerankerModelRegistry : ModelRegistryBase<RerankerModelInfo>
             DisplayName = name,
             Parameters = 0,
             MaxSequenceLength = 512,
+            IsLengthAssumed = true,
             SizeBytes = 0,
             OnnxFile = "onnx/model.onnx",
             TokenizerFile = "tokenizer.json",

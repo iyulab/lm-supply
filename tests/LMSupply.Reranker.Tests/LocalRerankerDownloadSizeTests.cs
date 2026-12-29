@@ -47,6 +47,41 @@ public sealed class LocalRerankerDownloadSizeTests : IDisposable
             "the load fetches the registered graph and its tokenizer files; the quantized graph and the README are not fetched");
     }
 
+    [Theory]
+    [InlineData("multilingual", null, 2_271_700_000)]
+    [InlineData("multilingual", "fp32", 2_271_700_000)]
+    [InlineData("multilingual", "int8", 570_000_000)]
+    [InlineData("multilingual:int8", null, 570_000_000)]
+    [InlineData("multilingual:quantized", null, 571_000_000)]   // named exactly, not the first 8-bit build
+    [InlineData("multilingual", "q4f16", 702_000_000)]
+    [InlineData("multilingual", "fp16", 2_271_700_000)]          // no such build: the graph itself
+    public async Task OnnxModel_IsTheBuildTheHintNames(string model, string? hint, long weights)
+    {
+        var info = LocalReranker.Registry.Resolve("multilingual");
+        SeedListing(info.Id,
+            ("onnx/model.onnx", 700_000), ("onnx/model.onnx_data", 2_271_000_000),
+            ("onnx/model_int8.onnx", 570_000_000), ("onnx/model_quantized.onnx", 571_000_000),
+            ("onnx/model_q4.onnx", 1_250_000_000), ("onnx/model_q4f16.onnx", 702_000_000),
+            ("onnx/other_int8.onnx", 1), ("model_int8.onnx", 2));
+        SeedListing(info.TokenizerRepoId!, ("tokenizer.json", 17_000_000), ("sentencepiece.bpe.model", 5_000_000));
+        var options = Options();
+        options.QuantizationHint = hint;
+
+        (await LocalReranker.GetDownloadSizeBytesAsync(model, options, Ct)).Should().Be(weights + 22_000_000);
+    }
+
+    [Fact]
+    public async Task Repository_OutsideTheCatalog_FetchesItsConfigurationToo_AndTakesTheHint()
+    {
+        const string repo = "example-org/tiny-cross-encoder";
+        SeedListing(repo, ("onnx/model.onnx", 90_000_000), ("onnx/model_qint8_avx2.onnx", 23_000_000), ("tokenizer.json", 700_000), ("config.json", 800));
+        var options = Options();
+        (await LocalReranker.GetDownloadSizeBytesAsync(repo, options, Ct)).Should().Be(90_700_800);
+
+        options.QuantizationHint = "qint8_avx2";
+        (await LocalReranker.GetDownloadSizeBytesAsync(repo, options, Ct)).Should().Be(23_700_800);
+    }
+
     [Fact]
     public async Task GgufRepository_IsTheQuantizationTheLoadPicks()
     {
