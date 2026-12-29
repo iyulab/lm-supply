@@ -366,6 +366,17 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
                     decoderResult = plain;
                 }
             }
+            else if (options?.InitialPrompt is not null && PromptedWindowCheck.ClosesOnAWholeSecond(decoderResult)
+                && !WhisperDecoder.HoldsNoSpeech(decoderResult, options))
+            {
+                var plain = await RunDecoderAsync(
+                    encoderOutput, chunkDurationSeconds, options.WithoutPrompt(), language, cancellationToken);
+                if (PromptedWindowCheck.LeftSpeechOut(decoderResult, plain, moreFollows))
+                {
+                    Trace.TraceInformation("[OnnxTranscriberModel] The prompt cost speech in this window; using the decode without it.");
+                    decoderResult = plain;
+                }
+            }
 
             Trace.TraceInformation($"[OnnxTranscriberModel] Transcription result - Language: {decoderResult.Language}, " +
                 $"Probability: {decoderResult.LanguageProbability?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "N/A"}, " +

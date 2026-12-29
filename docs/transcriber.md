@@ -180,6 +180,11 @@ In audio longer than 30 seconds the model can take the prompt as a cue to write 
 timestamps. The next window would then start at the wrong place, so that window is decoded again without
 the prompt, which does not guide the words in it.
 
+A prompt can also make the model leave a sentence out: it closes a segment seconds after the words it wrote
+for it, always on a whole second. A window with such an end is decoded a second time without the prompt, and
+that text is used only if it holds clearly more; otherwise the prompted text stays. This check needs
+timestamps, so it covers audio longer than 30 seconds, and shorter audio with `WordTimestamps`.
+
 ### Temperature and fallback
 
 Each 30-second window is first decoded at `Temperature` — 0 (the default) is greedy, above 0 samples

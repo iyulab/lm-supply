@@ -115,7 +115,8 @@ public sealed class TranscribeOptions
     /// Placed before the start-of-transcript token behind <c>&lt;|startofprev|&gt;</c>, as Whisper does,
     /// for every 30-second window; only its last 223 tokens are used. It guides; it does not force. In audio
     /// longer than 30 seconds, a window the model writes without a single timestamp because of the prompt is
-    /// decoded again without it, since the transcript could not go on from the right place otherwise.
+    /// decoded again without it, since the transcript could not go on from the right place otherwise. A window in which
+    /// the prompt made the model leave a sentence out is also written without it.
     /// Needs the model's BPE merges (<c>merges.txt</c> or <c>tokenizer.json</c>), which Whisper models ship.
     /// <para>Default: null</para>
     /// </summary>
