@@ -167,9 +167,8 @@ var options = new EmbedderOptions
     // Lowercase input text (for uncased models)
     DoLowerCase = true,
 
-    // CPU threads for inference. null (the default) = ONNX Runtime's pool: a thread per physical core,
-    // spin-waiting between runs for throughput. A number = that many threads, and they stop
-    // spin-waiting, so an interactive app that embeds a field at a time leaves idle cores idle.
+    // CPU threads for inference. null (the default) = a thread per physical core. A number = that many
+    // threads, to leave cores for other work. Neither spin-waits: idle cores are idle after a call.
     ThreadCount = null,
 
     // Custom cache directory

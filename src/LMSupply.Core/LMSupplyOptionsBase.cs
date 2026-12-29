@@ -28,7 +28,7 @@ public abstract class LMSupplyOptionsBase
 
     /// <summary>
     /// Gets or sets the number of threads to use for inference.
-    /// <para>Default: null (uses ONNX Runtime default, typically all available cores)</para>
+    /// <para>Default: null (ONNX Runtime chooses: a thread per physical core)</para>
     /// <para>Set to a specific value to limit CPU usage, useful for:</para>
     /// <list type="bullet">
     ///   <item>Running multiple models concurrently</item>
@@ -38,8 +38,8 @@ public abstract class LMSupplyOptionsBase
     /// </summary>
     /// <remarks>
     /// This setting primarily affects CPU inference. GPU inference may have different threading behavior
-    /// controlled by the GPU driver. When set, the ONNX Runtime thread pools also stop spin-waiting between runs, so
-    /// idle cores stay idle after a call (see <c>SessionOptionsExtensions.ApplyCommonOptions</c>). Every ONNX-based
+    /// controlled by the GPU driver. Set or not, the threads do not spin-wait for work, so idle cores stay idle after
+    /// a call (see <c>SessionOptionsExtensions.ApplyCommonOptions</c>). Every ONNX-based
     /// model type applies it the same way.
     /// </remarks>
     public int? ThreadCount { get; set; }

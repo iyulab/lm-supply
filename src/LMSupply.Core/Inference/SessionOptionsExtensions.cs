@@ -20,13 +20,13 @@ public static class SessionOptionsExtensions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// With <see cref="LMSupplyOptionsBase.ThreadCount"/> set, the session uses that many intra-op and inter-op threads,
-    /// and its threads stop spin-waiting for work: ONNX Runtime's pool otherwise keeps worker threads busy-waiting after
-    /// each run, which on a many-core machine shows as several cores at full load for seconds after a short call.
-    /// Leaving CPU headroom and saving power is what the option is for, so it turns that off too.
+    /// The session's threads never spin-wait for work. ONNX Runtime's own default keeps the worker threads busy-waiting
+    /// between the steps of a run and after it, which on a many-core machine costs up to ten times the CPU time and
+    /// makes most models slower, not faster: threads that wait take the cores from the thread that works.
     /// </para>
     /// <para>
-    /// Without it, ONNX Runtime's defaults apply (a thread per physical core, spinning on) — the throughput setting.
+    /// With <see cref="LMSupplyOptionsBase.ThreadCount"/> set, the session uses that many intra-op and inter-op threads;
+    /// without it, ONNX Runtime chooses (a thread per physical core).
     /// </para>
     /// </remarks>
     public static SessionOptions ApplyCommonOptions(this SessionOptions sessionOptions, LMSupplyOptionsBase options)
@@ -45,6 +45,8 @@ public static class SessionOptionsExtensions
         ArgumentNullException.ThrowIfNull(sessionOptions);
 
         sessionOptions.LogSeverityLevel = (OrtLoggingLevel)(int)logLevel;
+        sessionOptions.AddSessionConfigEntry(IntraOpAllowSpinningKey, "0");
+        sessionOptions.AddSessionConfigEntry(InterOpAllowSpinningKey, "0");
 
         if (threadCount is { } threads)
         {
@@ -53,8 +55,6 @@ public static class SessionOptionsExtensions
 
             sessionOptions.IntraOpNumThreads = threads;
             sessionOptions.InterOpNumThreads = threads;
-            sessionOptions.AddSessionConfigEntry(IntraOpAllowSpinningKey, "0");
-            sessionOptions.AddSessionConfigEntry(InterOpAllowSpinningKey, "0");
         }
 
         return sessionOptions;
