@@ -76,10 +76,10 @@ internal sealed class LlamaServerTranslatorModel : ITranslatorModel
             ServerVersion = installation.Version,
             ShutdownTimeout = TimeSpan.FromSeconds(10)
         };
-        var first = await LlamaServerPool.Instance.LeaseAsync(serverPath, config, backend, progress, cancellationToken).ConfigureAwait(false);
+        var first = await GpuMemoryFallback.LeaseAsync(serverPath, config, backend, options.Provider, progress, cancellationToken).ConfigureAwait(false);
         var lease = RestartingServerLease.Create(
             first,
-            ct => LlamaServerPool.Instance.LeaseAsync(serverPath, config, backend, null, ct),
+            ct => GpuMemoryFallback.LeaseAsync(serverPath, config, backend, options.Provider, null, ct),
             $"LocalTranslator '{Path.GetFileName(modelPath)}'");
 
         return new LlamaServerTranslatorModel(

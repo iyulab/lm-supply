@@ -176,17 +176,20 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
 
         var serverConfig = BuildServerConfig(modelPath, contextLength, llamaOpts, backend, serverVersion, options, ggufMetadata, launchIdentity);
 
-        // 4. Lease server from pool with OOM retry (reduces GPU layers on failure)
+        // 4. Lease server from pool; a start that runs out of GPU memory is retried with fewer layers on it and, under Auto, on the CPU
         var plannedGpuLayers = serverConfig.GpuLayers;
-        (var serverLease, serverConfig) = await LeaseWithOomRetryAsync(serverPath, serverConfig, backend, progress, cancellationToken);
-        var sizing = sizingDecided.AfterRetry(plannedGpuLayers, serverConfig.GpuLayers);
+        var layerCount = ggufMetadata?.LayerCount ?? EstimateTotalLayers(CacheManager.GetContentLength(modelPath));
+        (var serverLease, serverConfig) = await GpuMemoryFallback.LeaseAsync(
+            serverPath, serverConfig, backend, options.Provider, layerCount, progress, cancellationToken);
+        var sizing = sizingDecided.AfterRetry(plannedGpuLayers, serverConfig.GpuLayers, layerCount);
 
-        var restartConfig = serverConfig;
+        // A restart starts from what this load settled on, and may find still less memory.
+        var (restartConfig, restartBackend) = (serverConfig, serverLease.Backend);
         var model = new LlamaServerGeneratorModel(
             identity,
             modelPath,
             serverLease,
-            ct => LlamaServerPool.Instance.LeaseAsync(serverPath, restartConfig, backend, progress: null, ct),
+            async ct => (await GpuMemoryFallback.LeaseAsync(serverPath, restartConfig, restartBackend, options.Provider, layerCount, progress: null, ct)).Lease,
             chatFormatter,
             options,
             requestedContextLength,
@@ -385,8 +388,10 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
         /// The sizing once the server has started: when out-of-memory retries started it with fewer GPU layers than
         /// planned, those are the layers it runs with.
         /// </summary>
-        public LoadSizing AfterRetry(int plannedGpuLayers, int startedGpuLayers) =>
-            startedGpuLayers == plannedGpuLayers ? this : this with { GpuLayers = startedGpuLayers };
+        public LoadSizing AfterRetry(int plannedGpuLayers, int startedGpuLayers, int layerCount) =>
+            startedGpuLayers == plannedGpuLayers
+                ? this
+                : this with { GpuLayers = startedGpuLayers, TotalLayers = TotalLayers ?? layerCount };
     }
 
     /// <summary>
@@ -434,51 +439,6 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
 
         LlamaServerVersionRequirements.Validate(serverVersion, chatFormatter.FormatName);
         return (serverPath, backend, serverVersion);
-    }
-
-    /// <summary>
-    /// Leases a server for <paramref name="serverConfig"/>. A start that runs out of memory with GPU layers left is
-    /// retried with about a quarter fewer (at least one), until it starts or no GPU layer is left. Returns the lease and
-    /// the configuration it was started with.
-    /// </summary>
-    private static async Task<(ServerLease Lease, LlamaServerConfig Config)> LeaseWithOomRetryAsync(
-        string serverPath,
-        LlamaServerConfig serverConfig,
-        LlamaServerBackend backend,
-        IProgress<DownloadProgress>? progress,
-        CancellationToken cancellationToken)
-    {
-        var currentGpuLayers = serverConfig.GpuLayers;
-        var leaseProgress = progress;
-
-        while (true)
-        {
-            try
-            {
-                var lease = await LlamaServerPool.Instance.LeaseAsync(
-                    serverPath,
-                    serverConfig,
-                    backend,
-                    leaseProgress,
-                    cancellationToken);
-                return (lease, serverConfig);
-            }
-            catch (Exception ex) when ((ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested) && (IsOomError(ex) && currentGpuLayers > 0))
-            {
-                // The start that just failed reported Loading; the retries are the same load.
-                leaseProgress = null;
-
-                // Reduce GPU layers by ~25% (minimum 1 layer reduction)
-                var reduction = Math.Max(1, currentGpuLayers / 4);
-                currentGpuLayers -= reduction;
-
-                Trace.TraceInformation(
-                    $"[LlamaServerGeneratorModel] OOM detected, retrying with {currentGpuLayers} GPU layers " +
-                    $"(was {serverConfig.GpuLayers}): {ex.Message}");
-
-                serverConfig = CloneConfigWithGpuLayers(serverConfig, currentGpuLayers);
-            }
-        }
     }
 
     /// <inheritdoc />

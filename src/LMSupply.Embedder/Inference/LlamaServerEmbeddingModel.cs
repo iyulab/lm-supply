@@ -117,11 +117,12 @@ internal sealed class LlamaServerEmbeddingModel : IEmbeddingModel
             ShutdownTimeout = TimeSpan.FromSeconds(10)
         };
 
-        // 3. Lease server from pool
-        var serverLease = await LlamaServerPool.Instance.LeaseAsync(
+        // 3. Lease server from pool; under Auto, on the CPU when the GPU has too little free memory
+        var serverLease = await GpuMemoryFallback.LeaseAsync(
             serverPath,
             serverConfig,
             backend,
+            options.Provider,
             progress,
             cancellationToken);
 
@@ -165,7 +166,7 @@ internal sealed class LlamaServerEmbeddingModel : IEmbeddingModel
             modelId,
             modelPath,
             serverLease,
-            ct => LlamaServerPool.Instance.LeaseAsync(serverPath, serverConfig, backend, null, ct),
+            ct => GpuMemoryFallback.LeaseAsync(serverPath, serverConfig, backend, options.Provider, null, ct),
             dimensions,
             options,
             vectorSpace,

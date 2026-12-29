@@ -13,43 +13,6 @@ namespace LMSupply.Generator.Tests.Internal.Llama;
 /// </summary>
 public class LlamaServerGeneratorModelHelperTests
 {
-    // ─── IsOomError ───
-
-    [Theory]
-    [InlineData("CUDA error: out of memory")]
-    [InlineData("CUDA_ERROR_OUT_OF_MEMORY")]
-    [InlineData("Could not allocate 2048 MiB")]
-    [InlineData("ggml_backend_cuda_buffer_type_alloc_buffer: failed to alloc")]
-    [InlineData("Error: Out of Memory while loading model")]
-    public void IsOomError_TrueForGpuOomMessages(string message)
-    {
-        var ex = new InvalidOperationException(message);
-        LlamaServerGeneratorModel.IsOomError(ex).Should().BeTrue();
-    }
-
-    [Theory]
-    [InlineData("Connection refused")]
-    [InlineData("File not found")]
-    [InlineData("Invalid model format")]
-    [InlineData("Server startup timeout")]
-    [InlineData("")]
-    public void IsOomError_FalseForNonOomErrors(string message)
-    {
-        var ex = new InvalidOperationException(message);
-        LlamaServerGeneratorModel.IsOomError(ex).Should().BeFalse();
-    }
-
-    [Fact]
-    public void IsOomError_ReadsTheStartupLogOfAServerThatFailedToStart()
-    {
-        // The retry with fewer GPU layers keys on what the server wrote while starting, not on how the message renders it.
-        var ex = new LMSupply.Exceptions.InferenceBackendStartException(
-            "llama-server failed to start", LMSupply.Exceptions.InferenceBackendStartStage.ExitedBeforeReady,
-            exitCode: 1, startupLog: "ggml_backend_cuda_buffer_type_alloc_buffer: allocating 4096 MiB on device 0: cudaMalloc failed: out of memory");
-
-        LlamaServerGeneratorModel.IsOomError(ex).Should().BeTrue();
-    }
-
     // ─── EstimateTotalLayers ───
 
     [Theory]

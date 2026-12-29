@@ -14,7 +14,7 @@ public class LlamaLoadSizingTests
     {
         var sizing = new LlamaServerGeneratorModel.LoadSizing(GpuLayers: 20, TotalLayers: 32);
 
-        sizing.AfterRetry(plannedGpuLayers: 20, startedGpuLayers: 20).Should().BeSameAs(sizing);
+        sizing.AfterRetry(plannedGpuLayers: 20, startedGpuLayers: 20, layerCount: 40).Should().BeSameAs(sizing);
     }
 
     [Fact]
@@ -22,7 +22,7 @@ public class LlamaLoadSizingTests
     {
         var sizing = new LlamaServerGeneratorModel.LoadSizing(GpuLayers: 20, TotalLayers: 32, EstimatedVramBytes: 1);
 
-        sizing.AfterRetry(plannedGpuLayers: 20, startedGpuLayers: 15)
+        sizing.AfterRetry(plannedGpuLayers: 20, startedGpuLayers: 15, layerCount: 40)
             .Should().Be(sizing with { GpuLayers = 15 }, "the estimates stay those the plan was made on");
     }
 
@@ -30,7 +30,7 @@ public class LlamaLoadSizingTests
     public void ACallersLayerCountThatRetried_IsReportedToo()
     {
         // No sizing was decided: the caller set the layer count, and the GPU could not hold it.
-        LlamaServerGeneratorModel.LoadSizing.None.AfterRetry(plannedGpuLayers: 40, startedGpuLayers: 30)
+        LlamaServerGeneratorModel.LoadSizing.None.AfterRetry(plannedGpuLayers: 40, startedGpuLayers: 30, layerCount: 40)
             .GpuLayers.Should().Be(30);
     }
 }
