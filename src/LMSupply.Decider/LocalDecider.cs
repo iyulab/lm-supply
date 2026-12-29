@@ -143,16 +143,17 @@ public static class LocalDecider
             ShutdownTimeout = TimeSpan.FromSeconds(10)
         };
 
-        var serverLease = await LlamaServerPool.Instance.LeaseAsync(
+        var serverLease = await GpuMemoryFallback.LeaseAsync(
             serverPath,
             serverConfig,
             backend,
+            options.Provider,
             progress,
             cancellationToken).ConfigureAwait(false);
 
         return RestartingServerLease.Create(
             serverLease,
-            ct => LlamaServerPool.Instance.LeaseAsync(serverPath, serverConfig, backend, null, ct),
+            ct => GpuMemoryFallback.LeaseAsync(serverPath, serverConfig, backend, options.Provider, null, ct),
             $"LocalDecider '{Path.GetFileName(modelPath)}'");
     }
 

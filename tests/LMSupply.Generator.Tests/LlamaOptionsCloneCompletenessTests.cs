@@ -40,17 +40,34 @@ public class LlamaOptionsCloneCompletenessTests
     }
 
     [Fact]
-    public void CloneConfigWithGpuLayers_CarriesEveryPropertyExceptGpuLayers()
+    public void WithGpuLayers_CarriesEveryPropertyExceptGpuLayers()
     {
         // `init`-only properties cannot be set by reflection after construction, so the config is
         // built through a constructor-time initializer and then overwritten field by field via the
         // backing setters reflection can still reach.
         var source = Populate(new LlamaServerConfig { ModelPath = "seed" });
 
-        var clone = LlamaServerGeneratorModel.CloneConfigWithGpuLayers(source, gpuLayers: 5);
+        var clone = GpuMemoryFallback.WithGpuLayers(source, gpuLayers: 5);
 
         clone.GpuLayers.Should().Be(5);
         AssertSameExcept(source, clone, nameof(LlamaServerConfig.GpuLayers));
+    }
+
+    [Fact]
+    public void ForCpu_CarriesEveryPropertyThatDoesNotPutSomethingOnTheGpu()
+    {
+        var source = Populate(new LlamaServerConfig { ModelPath = "seed" });
+
+        var clone = GpuMemoryFallback.ForCpu(source);
+
+        clone.GpuLayers.Should().Be(0);
+        clone.MainGpu.Should().BeNull();
+        clone.ModelDraft.Should().BeNull();
+        clone.SpecType.Should().BeNull("it says how the draft model is used");
+        clone.AdditionalArgs.Should().Equal("--probe", "--device", "none", "--no-mmproj-offload");
+        AssertSameExcept(
+            source, clone, nameof(LlamaServerConfig.GpuLayers), nameof(LlamaServerConfig.MainGpu),
+            nameof(LlamaServerConfig.ModelDraft), nameof(LlamaServerConfig.SpecType), nameof(LlamaServerConfig.AdditionalArgs));
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────────────────

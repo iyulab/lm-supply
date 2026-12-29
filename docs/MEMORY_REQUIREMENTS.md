@@ -365,6 +365,8 @@ Console.WriteLine($"Recommended Provider: {profile.RecommendedProvider}");
 
 ### CUDA Out of Memory
 
+A GGUF model under the default `ExecutionProvider.Auto` moves to the CPU by itself when the GPU has too little free memory (a generator first tries fewer GPU layers); check `IsGpuActive`. For an ONNX model, or to keep the GPU free:
+
 ```csharp
 // Use CPU
 var options = new EmbedderOptions { Provider = ExecutionProvider.Cpu };
