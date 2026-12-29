@@ -39,6 +39,10 @@ internal sealed class VoiceActivityDetectorModel : IVoiceActivityDetector
         return await DetectSamplesAsync(await AudioProcessor.LoadAudioAsync(audioData, cancellationToken), settings, cancellationToken);
     }
 
+    /// <summary>The same on samples already decoded (16 kHz mono).</summary>
+    internal Task<VadResult> DetectAsync(float[] samples, VadOptions? options, CancellationToken cancellationToken)
+        => DetectSamplesAsync(samples, SettingsOf(options), cancellationToken);
+
     /// <summary>Checks the options and turns them into sample counts; throws before any audio is read.</summary>
     internal static SegmenterSettings SettingsOf(VadOptions? options)
     {

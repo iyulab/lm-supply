@@ -220,6 +220,21 @@ var seeded = await transcriber.TranscribeAsync("audio.wav", new TranscribeOption
 Beam search is not offered: the decoder is greedy (or sampling, above temperature 0). Before v0.64.0
 `BeamWidth` existed but nothing read it, and `Temperature` changed nothing.
 
+### Leaving out lines nobody said
+
+A model can be sure of a sentence nobody said, typically a closing line over the music or noise after the last
+word; its no-speech probability is then near 0. `SpeechOnly = true` leaves such segments out: voice activity detection
+(Silero VAD, MIT, 2.2 MB, on the CPU, about 1-3 s for a 140 s recording) runs over the recording, and a segment is left
+out when less than half a second and less than a quarter of it is speech. `[Music]` and the like go with it. In five recordings,
+as they are, 20 dB quieter under noise, and followed by 25 s of noise, with Whisper Base, Small and Turbo, this left out
+13 of 801 segments, all of them written over music or noise. A word too quiet for the detector is lost, so compare on your own recordings. It
+is off by default; the detector is downloaded on the first call that asks for it (`LocalVoiceActivityDetector.DownloadAsync`
+fetches it ahead).
+
+```csharp
+var clean = await transcriber.TranscribeAsync("news.wav", new TranscribeOptions { SpeechOnly = true });
+```
+
 ### Speaker diarization
 
 `Diarize = true` labels every segment with the speaker who said it — `TranscriptionSegment.Speaker` is `"S1"`,

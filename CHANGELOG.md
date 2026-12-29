@@ -8,6 +8,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Added
 
+- **A transcript can leave out lines written where nobody speaks.** `TranscribeOptions.SpeechOnly` runs voice activity detection (Silero VAD, 2.2 MB, downloaded on first use) over the recording and leaves out a segment that hardly overlaps speech, such as a closing line a model is sure of over the end music, which `NoSpeechThreshold` does not catch. Whisper and Parakeet, streaming included. Off by default.
+
 - **An ONNX reranker can be loaded in a smaller build.** `RerankerOptions.QuantizationHint`, or a qualifier on the alias (`multilingual:int8`), picks among the builds a repository publishes beside its graph: `multilingual` at int8 is a 571 MB download instead of 2.3 GB. The word is matched to the file name first (`q4f16`, `qint8_avx512_vnni`), then to its level (`int8`, `fp16`, `q4`). `DownloadModelAsync`, `IsModelDownloadedAsync` and the download sizes follow it, and `GetModelInfo()` names the file and its size. A repository without such a build loads its graph as before, with a trace warning. **Breaking by observation**: the hint was read for GGUF models only; an ONNX reranker loaded with one now downloads that build, and with downloads disabled throws `ModelNotFoundException` until it is there. **Migration**: leave the hint out to keep the full-precision graph.
 
 ### Changed

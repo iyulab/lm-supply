@@ -331,6 +331,9 @@ var result = await transcriber.TranscribeAsync("audio.wav");
 Console.WriteLine(result.Text);
 Console.WriteLine($"Language: {result.Language}");
 
+// Leave out sentences written where nobody speaks, such as a closing line over the end music (voice activity detection, 2.2 MB)
+var clean = await transcriber.TranscribeAsync("news.wav", new TranscribeOptions { SpeechOnly = true });
+
 // Who said what: speaker labels per segment (local diarization)
 var meeting = await transcriber.TranscribeAsync("meeting.wav", new TranscribeOptions { Diarize = true, MaxSpeakers = 5 });
 foreach (var segment in meeting.Segments)
