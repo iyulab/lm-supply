@@ -12,6 +12,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Fixed
 
+- **A GGUF embedding model takes several texts in an array.** `EmbedAsync(string[])` threw `NotSupportedException`; only a `List<string>` worked.
+
 - **OCR keeps the spaces between Korean words, and reads long lines.** A space the model saw but did not rank first (beside a number, a Latin letter or a full stop) was dropped, so `압력은 3.5 bar` came out as `압력은3.5bar`. A line much longer than it is high was squeezed to 25 times its height whatever its length; it now keeps at least 70 % of its width. At 59 times its height a line had 35 % of its letters right, now 99 %. The recognized text of other languages with spaces can gain a space too.
 
 - **Noise and silence are no longer transcribed as words.** `TranscriptionSegment.NoSpeechProb` was read at the wrong decoder position and was 0.00 for everything, so `NoSpeechThreshold` never skipped anything. It is now the model's no-speech probability, or null when the export does not give one. **Breaking by observation**: a window above the threshold (0.6) has no segment, is not decoded again at higher temperatures, and does not set the language of the recording — the first window that holds speech does. **Migration**: `NoSpeechThreshold` above 1 keeps every window.
