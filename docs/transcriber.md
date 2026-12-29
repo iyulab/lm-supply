@@ -180,6 +180,11 @@ In audio longer than 30 seconds the model can take the prompt as a cue to write 
 timestamps. The next window would then start at the wrong place, so that window is decoded again without
 the prompt, which does not guide the words in it.
 
+A prompt can also make the model leave a sentence out: it closes a segment seconds after the words it wrote
+for it, always on a whole second. A window with such an end is decoded a second time without the prompt, and
+that text is used only if it holds clearly more; otherwise the prompted text stays. This check needs
+timestamps, so it covers audio longer than 30 seconds, and shorter audio with `WordTimestamps`.
+
 ### Temperature and fallback
 
 Each 30-second window is first decoded at `Temperature` — 0 (the default) is greedy, above 0 samples
@@ -219,6 +224,21 @@ var seeded = await transcriber.TranscribeAsync("audio.wav", new TranscribeOption
 
 Beam search is not offered: the decoder is greedy (or sampling, above temperature 0). Before v0.64.0
 `BeamWidth` existed but nothing read it, and `Temperature` changed nothing.
+
+### Leaving out lines nobody said
+
+A model can be sure of a sentence nobody said, typically a closing line over the music or noise after the last
+word; its no-speech probability is then near 0. `SpeechOnly = true` leaves such segments out: voice activity detection
+(Silero VAD, MIT, 2.2 MB, on the CPU, about 1-3 s for a 140 s recording) runs over the recording, and a segment is left
+out when less than half a second and less than a quarter of it is speech. `[Music]` and the like go with it. In five recordings,
+as they are, 20 dB quieter under noise, and followed by 25 s of noise, with Whisper Base, Small and Turbo, this left out
+13 of 801 segments, all of them written over music or noise. A word too quiet for the detector is lost, so compare on your own recordings. It
+is off by default; the detector is downloaded on the first call that asks for it (`LocalVoiceActivityDetector.DownloadAsync`
+fetches it ahead).
+
+```csharp
+var clean = await transcriber.TranscribeAsync("news.wav", new TranscribeOptions { SpeechOnly = true });
+```
 
 ### Speaker diarization
 

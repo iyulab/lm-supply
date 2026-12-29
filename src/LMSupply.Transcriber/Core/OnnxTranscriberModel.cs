@@ -33,6 +33,7 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
     private bool _isInitialized;
     private bool _isDisposed;
     private readonly Diarization.DiarizationStage _diarization;
+    private readonly Vad.SpeechOnlyStage _speechOnly;
 
     /// <inheritdoc />
     public string ModelId => _modelInfo?.Id ?? _options.ModelId;
@@ -66,6 +67,7 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         _options = options.Clone();
         _downloadProgress = downloadProgress;
         _diarization = new Diarization.DiarizationStage(_options);
+        _speechOnly = new Vad.SpeechOnlyStage(_options);
     }
 
     Task Diarization.IDiarizationPreload.PreloadDiarizationAsync(
@@ -115,7 +117,10 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         await EnsureInitializedAsync(cancellationToken);
         ValidateTranslateSupport(options);
         options = TranscriptionLanguage.Resolve(options, _modelInfo);
+        if (options is { SpeechOnly: true, WordTimestamps: false })
+            options = options.WithTimestampTokens();
         var samples = await AudioProcessor.LoadAudioAsync(audioPath, cancellationToken);
+        var speech = await _speechOnly.DetectAsync(samples, options, cancellationToken);
 
         var segmentId = 0;
         string? lastYieldedText = null;
@@ -125,6 +130,9 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         {
             foreach (var segment in window.Segments)
             {
+                if (!Vad.SpeechOnlyStage.Keeps(segment, speech))
+                    continue;
+
                 var trimmedText = segment.Text.Trim();
 
                 // Skip consecutive duplicates across windows
@@ -174,10 +182,11 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         var sw = Stopwatch.StartNew();
         var duration = AudioProcessor.GetDurationSeconds(samples);
 
-        // Speaker labels need segments that follow speech: without timestamp tokens a short input is one segment.
+        // Speaker labels and the speech filter need segments that follow speech: without timestamp tokens a short input is one segment.
         var callerOptions = options;
-        if (options is { Diarize: true, WordTimestamps: false })
+        if (options is { WordTimestamps: false } && (options.Diarize || options.SpeechOnly))
             options = options.WithTimestampTokens();
+        var speech = await _speechOnly.DetectAsync(samples, options, cancellationToken);
 
         var allSegments = new List<TranscriptionSegment>();
         string? language = null;
@@ -196,7 +205,8 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
 
             foreach (var segment in window.Segments)
             {
-                allSegments.Add(CopyWith(segment, allSegments.Count, 0));
+                if (Vad.SpeechOnlyStage.Keeps(segment, speech))
+                    allSegments.Add(CopyWith(segment, allSegments.Count, 0));
             }
         }
 
@@ -353,6 +363,17 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
                     encoderOutput, chunkDurationSeconds, options.WithoutPrompt(), language, cancellationToken);
                 if (plain.LastClosedSegmentEnd is not null)
                 {
+                    decoderResult = plain;
+                }
+            }
+            else if (options?.InitialPrompt is not null && PromptedWindowCheck.ClosesOnAWholeSecond(decoderResult)
+                && !WhisperDecoder.HoldsNoSpeech(decoderResult, options))
+            {
+                var plain = await RunDecoderAsync(
+                    encoderOutput, chunkDurationSeconds, options.WithoutPrompt(), language, cancellationToken);
+                if (PromptedWindowCheck.LeftSpeechOut(decoderResult, plain, moreFollows))
+                {
+                    Trace.TraceInformation("[OnnxTranscriberModel] The prompt cost speech in this window; using the decode without it.");
                     decoderResult = plain;
                 }
             }
@@ -647,15 +668,16 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         options.ApplyCommonOptions(_options);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        if (_isDisposed) return ValueTask.CompletedTask;
+        if (_isDisposed) return;
         _isDisposed = true;
 
         _encoderSession?.Dispose();
         _decoderSession?.Dispose();
         _tokenizer?.Dispose();
         _lock.Dispose();
-        return _diarization.DisposeAsync();
+        await _speechOnly.DisposeAsync();
+        await _diarization.DisposeAsync();
     }
 }

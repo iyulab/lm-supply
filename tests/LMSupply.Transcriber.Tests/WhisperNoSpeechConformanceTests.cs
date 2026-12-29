@@ -61,6 +61,35 @@ public sealed class WhisperNoSpeechConformanceTests
         result.Segments.Should().OnlyContain(s => s.NoSpeechProb < 0.2f && s.Start >= 29 && s.Start < 45);
     }
 
+    // The threshold is off so that the model does write for the noise; the filter has to be what leaves it out.
+    [Fact]
+    public async Task SpeechOnly_LeavesOutWhatIsWrittenForNoise_AndKeepsEverySpokenLine()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var model = await LocalTranscriber.LoadAsync(Model, cancellationToken: ct);
+        var speech = await AudioProcessor.LoadAudioAsync(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "korean-meeting-notice-11s.wav"), ct);
+        var wav = Wav([.. speech, .. Noise(40)]);
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".wav");
+        await File.WriteAllBytesAsync(path, wav, ct);
+        try
+        {
+            var all = await model.TranscribeAsync(wav, new TranscribeOptions { NoSpeechThreshold = 2f, Seed = 1 }, ct);
+            var filtered = await model.TranscribeAsync(wav, new TranscribeOptions { NoSpeechThreshold = 2f, Seed = 1, SpeechOnly = true }, ct);
+            var streamed = new List<string>();
+            await foreach (var segment in model.TranscribeStreamingAsync(path, new TranscribeOptions { NoSpeechThreshold = 2f, Seed = 1, SpeechOnly = true }, ct))
+                streamed.Add(segment.Text);
+
+            all.Segments.Should().Contain(s => s.Start > 11.5, "without the filter something is written for the noise");
+            filtered.Segments.Select(s => s.Text).Should().Equal(all.Segments.Where(s => s.Start < 11).Select(s => s.Text));
+            streamed.Should().Equal(filtered.Segments.Select(s => s.Text));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     // Quiet pink-like noise: white noise through a one-pole low-pass, the same samples every time.
     private static float[] Noise(int seconds)
     {

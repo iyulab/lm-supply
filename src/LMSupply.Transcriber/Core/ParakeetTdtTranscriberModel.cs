@@ -59,6 +59,7 @@ internal sealed class ParakeetTdtTranscriberModel : ITranscriberModel, Diarizati
     private bool _initialized;
     private bool _disposed;
     private readonly Diarization.DiarizationStage _diarization;
+    private readonly Vad.SpeechOnlyStage _speechOnly;
 
     // Reported by the download the first initialization makes (LocalTranscriber.LoadAsync warms up at once).
     private readonly IProgress<DownloadProgress>? _downloadProgress;
@@ -72,6 +73,7 @@ internal sealed class ParakeetTdtTranscriberModel : ITranscriberModel, Diarizati
         _hiddenSize = modelInfo.HiddenSize;
         _numMelBins = modelInfo.NumMelBins;
         _diarization = new Diarization.DiarizationStage(options);
+        _speechOnly = new Vad.SpeechOnlyStage(options);
     }
 
     Task Diarization.IDiarizationPreload.PreloadDiarizationAsync(
@@ -113,13 +115,15 @@ internal sealed class ParakeetTdtTranscriberModel : ITranscriberModel, Diarizati
         options = ValidateOptions(options);
         await EnsureInitializedAsync(cancellationToken);
         var samples = await AudioProcessor.LoadAudioAsync(audioPath, cancellationToken);
+        var speech = await _speechOnly.DetectAsync(samples, options, cancellationToken);
 
         var nextId = 0;
         foreach (var (chunk, offsetSeconds) in Windows(samples))
         {
             foreach (var segment in await TranscribeWindowAsync(chunk, offsetSeconds, cancellationToken))
             {
-                yield return WithId(segment, nextId++);
+                if (Vad.SpeechOnlyStage.Keeps(segment, speech))
+                    yield return WithId(segment, nextId++);
             }
         }
     }
@@ -131,11 +135,15 @@ internal sealed class ParakeetTdtTranscriberModel : ITranscriberModel, Diarizati
         await EnsureInitializedAsync(cancellationToken);
 
         var stopwatch = Stopwatch.StartNew();
+        var speech = await _speechOnly.DetectAsync(samples, options, cancellationToken);
         var segments = new List<TranscriptionSegment>();
         foreach (var (chunk, offsetSeconds) in Windows(samples))
         {
             foreach (var segment in await TranscribeWindowAsync(chunk, offsetSeconds, cancellationToken))
-                segments.Add(WithId(segment, segments.Count));
+            {
+                if (Vad.SpeechOnlyStage.Keeps(segment, speech))
+                    segments.Add(WithId(segment, segments.Count));
+            }
         }
         stopwatch.Stop();
 
@@ -396,14 +404,15 @@ internal sealed class ParakeetTdtTranscriberModel : ITranscriberModel, Diarizati
         options.ApplyCommonOptions(_options);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        if (_disposed) return ValueTask.CompletedTask;
+        if (_disposed) return;
         _disposed = true;
         _preprocessor?.Dispose();
         _encoder?.Dispose();
         _decoderJoint?.Dispose();
         _initLock.Dispose();
-        return _diarization.DisposeAsync();
+        await _speechOnly.DisposeAsync();
+        await _diarization.DisposeAsync();
     }
 }
