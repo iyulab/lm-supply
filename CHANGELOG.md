@@ -6,6 +6,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An ONNX model that fails while running on the CPU no longer loads itself a second time.** With `Provider = Auto`, a failed run on the CPU loaded the model again beside the first copy, on the CPU, and threw that copy away. When the run had failed for lack of memory, the second load could end the process or never return. The original exception now surfaces at once.
+
 ## [0.147.0] - 2026-12-30
 
 ### Added

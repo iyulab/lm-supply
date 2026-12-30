@@ -156,7 +156,7 @@ public sealed class RecoverableOnnxSession : IDisposable
     /// Runs <paramref name="work"/> against the current session under its gate. A cancelled token
     /// asks the native run to terminate cooperatively via <see cref="RunOptions.Terminate"/> and
     /// surfaces as <see cref="OperationCanceledException"/>. An <see cref="OnnxRuntimeException"/>
-    /// on a non-CPU provider triggers one fallback to the next provider and exactly one retry.
+    /// on a GPU provider triggers one fallback to the next provider and exactly one retry.
     /// </summary>
     /// <param name="work">Receives the session and per-run options; must call <c>session.Run(..., runOptions)</c>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -362,6 +362,11 @@ public sealed class RecoverableOnnxSession : IDisposable
 
     private bool TryFallback(OnnxRuntimeException ex, SessionHandle failed)
     {
+        // Nothing is below the CPU. Another session would be a second copy of the model, which a run that failed for lack of
+        // memory cannot afford: ONNX Runtime can crash or never return from the load.
+        if (MapActiveToProvider(failed.ActiveProviders) == ExecutionProvider.Cpu)
+            return false;
+
         // Lock order: gate first, then _recoveryGate (see class remarks). Wait(0) rather than Wait():
         // another thread may legitimately be mid-run on this handle (or hung on it), and blocking
         // behind it here would stall the caller's retry for no benefit — abandoning is just as safe.
