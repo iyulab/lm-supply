@@ -146,6 +146,31 @@ public class RecoverableOnnxSessionTests
         finally { Trace.Listeners.Remove(capture); }
     }
 
+    // Below the CPU there is nothing: another session would be a second copy of the model beside the one that failed, which a
+    // run that failed for lack of memory cannot afford.
+    [Fact]
+    public void Run_CrashOnTheCpuUnderAuto_SurfacesWithoutLoadingTheModelAgain()
+    {
+        var replacements = 0;
+        using var session = new RecoverableOnnxSession(null!, ["CPUExecutionProvider"], false, ExecutionProvider.Auto, "/nonexistent/model.onnx")
+        {
+            ReplacementFactory = () =>
+            {
+                replacements++;
+                throw new InvalidOperationException("must not load the model again");
+            },
+        };
+        var crash = OnnxCrash("Failed to allocate memory for requested buffer of size 1342177280");
+        var runs = 0;
+
+        var act = () => session.Run<int>((_, _) => { runs++; throw crash; }, TestContext.Current.CancellationToken);
+
+        act.Should().Throw<OnnxRuntimeException>().Which.Should().BeSameAs(crash);
+        (runs, replacements).Should().Be((1, 0));
+        session.Blacklist.Contains(ExecutionProvider.Cpu).Should().BeFalse();
+        session.Run((_, _) => 42, TestContext.Current.CancellationToken).Should().Be(42);
+    }
+
     [Fact]
     public async Task Dispose_RunStillInFlightOnCurrentHandle_LeaksInsteadOfDisposing()
     {

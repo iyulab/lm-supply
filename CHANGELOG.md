@@ -20,6 +20,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Fixed
 
+- **An ONNX model that fails while running on the CPU no longer loads itself a second time.** With `Provider = Auto`, a failed run on the CPU loaded the model again beside the first copy, on the CPU, and threw that copy away. When the run had failed for lack of memory, the second load could end the process or never return. The original exception now surfaces at once.
+
 - **A llama-server that cannot start because Windows lacks the Visual C++ runtime says so.** `InferenceBackendStartException.Stage` is the new `MissingRuntime` (it was `ExitedBeforeReady`), and the message names the installer for the machine. An application can also ship the three runtime files in its own folder: the server now finds them there, so nobody has to install anything. **Breaking by observation**: a host that reads exit code `0xC0000135` under `ExitedBeforeReady` now sees `MissingRuntime`; `ExitCode` is unchanged.
 
 - **One long document no longer exhausts the memory when an ONNX model reranks.** The documents of a batch are padded to its longest, and attention takes memory with the square of that length: with `multilingual` (8,192 tokens), five documents of which one had 4,800 tokens asked for 7.5 GB at once. Documents are now batched by length, a batch taking no more than `BatchSize` inputs of 512 tokens would; a longer one is scored alone.
