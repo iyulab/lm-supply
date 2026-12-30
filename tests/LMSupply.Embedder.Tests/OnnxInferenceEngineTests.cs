@@ -75,9 +75,9 @@ public class OnnxInferenceEngineTests
     {
         // No runtime download: a session here fails to provision instead of fetching ONNX Runtime from the feed
         using var runtime = BundledRuntime.Absent();
-        // Scenario (post-0.34.8): engine was requested with CoreML but initialised on CPU
-        // due to init-stage fallback. An OnnxRuntimeException during inference should enter
-        // TryFallback (warning emitted) and attempt session recreation.
+        // Scenario: the engine was requested with CoreML and runs on it. An OnnxRuntimeException during inference should enter
+        // TryFallback (warning emitted) and attempt session recreation. A session that runs on the CPU has nowhere to go;
+        // that is covered in LMSupply.Core.Tests.
         //
         // Before inference-stage fix (_requestedProvider == Auto):
         //   catch clause guard blocks CoreML → TryFallback never called → exception propagates.
@@ -94,7 +94,7 @@ public class OnnxInferenceEngineTests
         {
             var engine = CreateEngineViaReflection(
                 requestedProvider: ExecutionProvider.CoreML,
-                activeProviders: ["CPUExecutionProvider"],
+                activeProviders: ["CoreMLExecutionProvider", "CPUExecutionProvider"],
                 modelPath: "/nonexistent/test_model_fallback.onnx");
 
             var tryFallback = typeof(OnnxInferenceEngine)
