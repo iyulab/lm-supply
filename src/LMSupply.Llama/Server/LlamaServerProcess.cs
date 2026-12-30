@@ -158,6 +158,8 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
             startInfo.Environment[ApiKeyVariable] = ApiKey;
         }
 
+        WindowsRuntimeLibraries.AddApplicationFolder(startInfo);
+
         // Enable CUDA graph optimization for NVIDIA GPUs (reduces token generation latency)
         if (_backend == LlamaServerBackend.Cuda12 || _backend == LlamaServerBackend.Cuda13)
         {
@@ -352,6 +354,12 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
 
         if (_process!.HasExited && WindowsExecutionPolicy.IsRefusal(_process.ExitCode))
             return (InferenceBackendStartStage.RefusedByPolicy, WindowsExecutionPolicy.Explanation.TrimEnd('.'));
+
+        if (_process.HasExited && WindowsRuntimeLibraries.IsMissing(_process.ExitCode))
+        {
+            return (InferenceBackendStartStage.MissingRuntime,
+                WindowsRuntimeLibraries.Explanation(System.Runtime.InteropServices.RuntimeInformation.OSArchitecture));
+        }
 
         return HasFatalStartupError(stderrBuilder)
             ? (InferenceBackendStartStage.RejectedCommandLine, "llama-server rejected its command line and exited (see stderr)")

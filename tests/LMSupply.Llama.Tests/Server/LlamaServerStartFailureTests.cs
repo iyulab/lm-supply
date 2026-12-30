@@ -114,6 +114,37 @@ public sealed class LlamaServerStartFailureTests : IDisposable
     }
 
     [Fact]
+    public async Task A_server_that_misses_a_library_is_reported_as_missing_its_runtime()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a 32-bit exit code");
+        var path = StandIn("", "exit -1073741515");
+
+        var ex = await StartAsync(path);
+
+        ex.Stage.Should().Be(InferenceBackendStartStage.MissingRuntime);
+        ex.ExitCode.Should().Be(-1073741515);
+        ex.Message.Should().Contain("Visual C++").And.Contain("vc_redist.");
+    }
+
+    [Theory]
+    [InlineData(System.Runtime.InteropServices.Architecture.X64, "vc_redist.x64.exe")]
+    [InlineData(System.Runtime.InteropServices.Architecture.Arm64, "vc_redist.arm64.exe")]
+    public void The_missing_runtime_message_names_the_installer_of_the_machine(
+        System.Runtime.InteropServices.Architecture architecture, string installer) =>
+        WindowsRuntimeLibraries.Explanation(architecture).Should().Contain(installer);
+
+    [Fact]
+    public async Task A_server_searches_the_applications_folder_after_every_other()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "the search path of libraries is a Windows matter");
+        var path = StandIn("", "echo %PATH% 1>&2\r\nexit /b 3");
+
+        var ex = await StartAsync(path);
+
+        ex.StartupLog.Trim().Should().EndWith(";" + AppContext.BaseDirectory);
+    }
+
+    [Fact]
     public async Task A_start_failure_is_a_model_load_failure_not_a_programming_error()
     {
         var path = StandIn("exit 1", "exit /b 1");

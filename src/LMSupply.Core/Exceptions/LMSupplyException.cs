@@ -392,6 +392,13 @@ public enum InferenceBackendStartStage
 
     /// <summary>The process kept showing activity but did not become ready within the absolute startup limit.</summary>
     TimedOut,
+
+    /// <summary>
+    /// Windows created the process and ended it because a library it needs was not found (exit code <c>-1073741515</c>,
+    /// <c>0xC0000135</c>). On a new installation this is usually the Visual C++ Redistributable, which a person has to install,
+    /// or the application has to ship its files in its own folder. Another attempt ends the same way.
+    /// </summary>
+    MissingRuntime,
 }
 
 /// <summary>

@@ -81,6 +81,7 @@ internal static partial class LlamaServerBinaryVersion
             WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(serverPath)) ?? string.Empty,
         };
         startInfo.ArgumentList.Add("--version");
+        WindowsRuntimeLibraries.AddApplicationFolder(startInfo);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(s_probeTimeout);

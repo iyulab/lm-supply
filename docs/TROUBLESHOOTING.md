@@ -303,6 +303,17 @@ reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem" /v "LongPathsEnabled"
 - On a managed machine, allow the files in the policy. An application can ship a signed llama-server and name it with
   `LlamaServerUpdateOptions.ServerBinaryPath`.
 
+**llama-server ends at once with exit code `-1073741515` (`0xC0000135`):**
+- The load throws `InferenceBackendStartException` with `Stage` `MissingRuntime`: Windows did not find a library the server needs.
+  The llama.cpp builds for Windows need the Visual C++ runtime and do not carry it; a new Windows may not have it.
+- Install the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+  ([arm64](https://aka.ms/vs/17/release/vc_redist.arm64.exe)). It needs administrator rights.
+- An application can carry the runtime instead: `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` from the
+  redistributable folder of Visual Studio, in the application's own folder (`AppContext.BaseDirectory`). The server searches that
+  folder after its own and the system's.
+- When the runtime is installed, a file of the build is gone: look in the virus scanner's quarantine, and delete the
+  `llama-server` folder of the cache so the build is downloaded again.
+
 **Antivirus interference:**
 - Add cache directory to exclusions: `%USERPROFILE%\.cache\lm-supply`
 

@@ -45,7 +45,7 @@ public sealed partial class LlamaServerProcess
     {
         try
         {
-            using var probe = Process.Start(new ProcessStartInfo
+            var startInfo = new ProcessStartInfo
             {
                 FileName = serverPath,
                 Arguments = "--list-devices",
@@ -54,7 +54,9 @@ public sealed partial class LlamaServerProcess
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
-            });
+            };
+            WindowsRuntimeLibraries.AddApplicationFolder(startInfo);
+            using var probe = Process.Start(startInfo);
             if (probe is null)
                 return true;
             var stdout = probe.StandardOutput.ReadToEndAsync();
