@@ -6,6 +6,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-12-30
+
 ### Added
 
 - **A transcript can leave out lines written where nobody speaks.** `TranscribeOptions.SpeechOnly` runs voice activity detection (Silero VAD, 2.2 MB, downloaded on first use) over the recording and leaves out a segment that hardly overlaps speech, such as a closing line a model is sure of over the end music, which `NoSpeechThreshold` does not catch. Whisper and Parakeet, streaming included. Off by default.
