@@ -384,11 +384,9 @@ public sealed class LlamaServerDownloader : IDisposable
                 available.Add(name);
         }
 
-        // The CPU fallback is walked here rather than by recursion so the chain that was actually tried can be
+        // The fallback is walked here rather than by recursion so the chain that was actually tried can be
         // reported. Recursing lost it: the failure then named whatever backend the innermost call held.
-        var chain = requested == LlamaServerBackend.Cpu
-            ? new[] { requested }
-            : [requested, LlamaServerBackend.Cpu];
+        var chain = GetBackendFallbackOrder(requested);
 
         foreach (var backend in chain)
         {
@@ -422,6 +420,17 @@ public sealed class LlamaServerDownloader : IDisposable
             backendsTried: chain,
             availableAssets: available);
     }
+
+    /// <summary>
+    /// The backends whose build is looked for in a release, in order. A GPU backend the release has no build for is
+    /// replaced by Vulkan, which runs the same GPU, before CPU. Metal is not: macOS has no Vulkan build.
+    /// </summary>
+    internal static LlamaServerBackend[] GetBackendFallbackOrder(LlamaServerBackend requested) => requested switch
+    {
+        LlamaServerBackend.Cpu => [LlamaServerBackend.Cpu],
+        LlamaServerBackend.Vulkan or LlamaServerBackend.Metal => [requested, LlamaServerBackend.Cpu],
+        _ => [requested, LlamaServerBackend.Vulkan, LlamaServerBackend.Cpu]
+    };
 
     // The SHA-256 GitHub states for a release asset; releases made before June 2025 have none.
     private static ContentDigest? DigestOf(JsonElement asset) =>

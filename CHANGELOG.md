@@ -6,6 +6,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An AMD GPU on Linux is used again.** llama.cpp stopped shipping its Linux ROCm build on 2026-12-18 (after b13468), and a first download or an update since then took the CPU build. A GPU backend the release has no build for is now replaced by the Vulkan build, and by the CPU build only when there is no Vulkan build either. This holds for CUDA and SYCL too. The host needs a Vulkan driver.
+
 ### Dependencies
 
 - Re-pinned `SkiaSharp` 4.156.1 -> 4.159.0, `NAudio` 3.3.0 -> 3.4.0, `NLayer.NAudioSupport` 3.0.1 -> 3.1.1, `Concentus` 2.2.2 -> 2.2.3, `System.Numerics.Tensors` 11.0.0 -> 11.0.1, `Microsoft.Extensions.AI.Abstractions` 11.0.0 -> 11.1.0.

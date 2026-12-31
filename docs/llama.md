@@ -35,7 +35,7 @@ llama-server operates in different modes depending on the use case:
 
 - **On-demand binary download**: Native binaries downloaded on first use from GitHub releases
 - **Automatic backend selection**: Detects hardware and selects optimal GPU backend
-- **Fallback chain**: Automatically falls back to CPU if GPU backends fail
+- **Fallback chain**: a GPU backend the llama.cpp release has no build for is replaced by the Vulkan build, then by the CPU build. A GPU with too little free memory gets fewer layers, then the CPU
 - **Cross-platform**: Windows, Linux, macOS (including Apple Silicon)
 - **Server pooling**: Efficient server instance reuse across multiple requests
 - **Mode-aware pooling**: Separate server instances for generation, embedding, and reranking
@@ -50,7 +50,7 @@ llama-server operates in different modes depending on the use case:
 | `Cuda12/13` | Windows/Linux | NVIDIA GPU with CUDA 12.x/13.x |
 | `Vulkan` | Windows/Linux | AMD/Intel/NVIDIA GPU |
 | `Metal` | macOS | Apple Silicon (M1/M2/M3/M4) |
-| `Hip` | Windows/Linux | AMD ROCm |
+| `Hip` | Windows/Linux | AMD ROCm (llama.cpp releases carry no Linux build since b13469: Linux gets the Vulkan build) |
 | `Cpu` | All | CPU with AVX2/AVX512 optimization |
 
 ## Backend Selection
