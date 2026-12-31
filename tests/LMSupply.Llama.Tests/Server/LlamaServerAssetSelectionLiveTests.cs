@@ -27,7 +27,7 @@ public sealed class LlamaServerAssetSelectionLiveTests
         { LlamaServerPlatform.Linux, LlamaServerArchitecture.X64, LlamaServerBackend.Vulkan },
         { LlamaServerPlatform.Linux, LlamaServerArchitecture.X64, LlamaServerBackend.Cuda12 },
         { LlamaServerPlatform.Linux, LlamaServerArchitecture.X64, LlamaServerBackend.Cuda13 },
-        { LlamaServerPlatform.Linux, LlamaServerArchitecture.X64, LlamaServerBackend.Hip },
+        // No Linux ROCm build since b13469 (llama.cpp turned it off); the Vulkan build takes its place
         { LlamaServerPlatform.Linux, LlamaServerArchitecture.X64, LlamaServerBackend.Sycl },
         { LlamaServerPlatform.MacOS, LlamaServerArchitecture.Arm64, LlamaServerBackend.Metal },
     };
