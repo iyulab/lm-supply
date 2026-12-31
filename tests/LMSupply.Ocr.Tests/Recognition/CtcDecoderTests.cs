@@ -204,6 +204,42 @@ public class CtcDecoderTests : IDisposable
         CtcDecoder.GreedyDecode(probs, dict).text.Should().Be("a b");
     }
 
+    // --- a space after a comma inside a number ---
+    // Two timesteps from digit to digit. The model gives "50,397" and "50, 397" the same probability of a space.
+
+    [Theory]
+    [InlineData("50,397", 2, 0.4f, "50,397")]
+    [InlineData("50,397", 2, 0.6f, "50,397")]      // the model even ranked the space first
+    [InlineData("50,397", 3, 0.4f, "50, 397")]     // two numbers: the digit stands further away
+    [InlineData("50,397", 3, 0.6f, "50, 397")]
+    [InlineData("50,397", 3, 0.05f, "50,397")]     // the distance alone is not a space
+    [InlineData("4,396,000", 2, 0.4f, "4,396,000")]
+    [InlineData("50,39", 2, 0.4f, "50, 39")]       // no thousands separator: two or four digits after it
+    [InlineData("50,3971", 2, 0.4f, "50, 3971")]
+    [InlineData("2026,397", 2, 0.4f, "2026, 397")] // or four before it
+    public void GreedyDecode_SpaceAfterACommaBetweenDigits_NeedsTheDistanceInAThousandsGroup(
+        string characters, int stepsAfterComma, float space, string expected)
+    {
+        var dict = CreateDict([.. "0123456789".Select(c => c.ToString()), ",", " "]);
+        // blank=0, digits=1..10, comma=11, space=12
+        var rows = new List<(int Class, float Space)>();
+        foreach (var c in characters)
+        {
+            rows.Add((c == ',' ? 11 : c - '0' + 1, 0f));
+            for (var i = 1; i < (c == ',' ? stepsAfterComma : 2); i++)
+                rows.Add((0, c == ',' && i == 1 ? space : 0f));
+        }
+
+        var probs = new float[rows.Count, 13];
+        for (var t = 0; t < rows.Count; t++)
+        {
+            probs[t, rows[t].Class] = 1f - rows[t].Space;
+            probs[t, 12] = rows[t].Space;
+        }
+
+        CtcDecoder.GreedyDecode(probs, dict).text.Should().Be(expected);
+    }
+
     [Fact]
     public void GreedyDecode_RawLogitsThatHappenToBeNonNegative_AreStillNormalized()
     {
