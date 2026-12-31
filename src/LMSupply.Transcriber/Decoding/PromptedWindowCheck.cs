@@ -20,13 +20,6 @@ internal static class PromptedWindowCheck
     /// <summary>How far before the end of the prompted text a segment has to start to be compared with it, in seconds.</summary>
     internal const double MinOverlapSeconds = 1.0;
 
-    private const double WholeSecondTolerance = 0.005;
-
-    /// <summary>Whether a timestamp token closed one of the window's segments on a whole second.</summary>
-    internal static bool ClosesOnAWholeSecond(DecodingResult prompted)
-        => prompted.Segments.Take(prompted.ClosedSegmentCount)
-            .Any(s => s.End > 0 && Math.Abs(s.End - Math.Round(s.End)) < WholeSecondTolerance);
-
     /// <summary>
     /// Whether the transcript takes <paramref name="plain"/>, the same window decoded without the prompt, instead of
     /// <paramref name="prompted"/>.

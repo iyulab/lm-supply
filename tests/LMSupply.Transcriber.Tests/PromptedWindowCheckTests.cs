@@ -9,17 +9,6 @@ public sealed class PromptedWindowCheckTests
     private const string Second = "There are a hundred and twenty filters left.";
     private const string Third = "That is fewer than I expected.";
 
-    [Theory]
-    [InlineData(14.0, true)]
-    [InlineData(9.2, false)]
-    [InlineData(13.98, false)]
-    public void OnlyAnEndOnAWholeSecond_AsksForASecondDecode(double end, bool expected)
-        => PromptedWindowCheck.ClosesOnAWholeSecond(Window(1, (0, end, First))).Should().Be(expected);
-
-    [Fact]
-    public void AnOpenSegment_IsNotAnEnd()
-        => PromptedWindowCheck.ClosesOnAWholeSecond(Window(0, (0, 30, First))).Should().BeFalse();
-
     [Fact]
     public void ASentenceMissingBeforeTheEnd_IsSpeechLeftOut()
     {
