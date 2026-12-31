@@ -6,6 +6,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+## [0.148.0] - 2026-12-31
+
 ### Added
 
 - **A transcript says what `SpeechOnly` left out.** `TranscriptionResult.LeftOutSegments` lists the segments the filter took out, with their times, text and `AvgLogProb`; it is empty when the option is off. `TranscribeStreamingAsync` still passes over them silently.
