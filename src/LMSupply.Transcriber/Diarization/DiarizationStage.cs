@@ -71,6 +71,7 @@ internal sealed class DiarizationStage : IAsyncDisposable
             Language = result.Language,
             LanguageProbability = result.LanguageProbability,
             Segments = Assign(result.Segments, turns),
+            LeftOutSegments = result.LeftOutSegments,
             DurationSeconds = result.DurationSeconds,
             InferenceTimeMs = result.InferenceTimeMs,
         };

@@ -6,7 +6,15 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **A transcript says what `SpeechOnly` left out.** `TranscriptionResult.LeftOutSegments` lists the segments the filter took out, with their times, text and `AvgLogProb`; it is empty when the option is off. `TranscribeStreamingAsync` still passes over them silently.
+
+- **The voice activity detector has a place in a `ModelLifecycle`: `VoiceActivityArtifacts`** (`Kind = "voice-activity"`, one model id, `"default"`), with its own status, download and delete, like `DiarizationArtifacts`.
+
 ### Fixed
+
+- **Whisper no longer leaves a sentence out because of an `InitialPrompt` when the timestamps give no sign of it.** 0.147.0 looked for a segment that ended on a whole second; sentences could still be missing in the middle or at the end of the last window. Every window with a prompt is now also decoded without it, and that text is used where it holds clearly more. A call with a prompt takes about twice as long as one without; without a prompt nothing changes.
 
 - **An ONNX model that fails while running on the CPU no longer loads itself a second time.** With `Provider = Auto`, a failed run on the CPU loaded the model again beside the first copy, on the CPU, and threw that copy away. When the run had failed for lack of memory, the second load could end the process or never return. The original exception now surfaces at once.
 

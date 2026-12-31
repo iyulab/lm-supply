@@ -113,10 +113,9 @@ public sealed class TranscribeOptions
     /// Gets or sets text the model reads as what came before the audio — names, terms, spelling and
     /// punctuation style the transcript should follow (e.g. "Attendees: Meena, Joon. Agenda: Q3 OKRs.").
     /// Placed before the start-of-transcript token behind <c>&lt;|startofprev|&gt;</c>, as Whisper does,
-    /// for every 30-second window; only its last 223 tokens are used. It guides; it does not force. In audio
-    /// longer than 30 seconds, a window the model writes without a single timestamp because of the prompt is
-    /// decoded again without it, since the transcript could not go on from the right place otherwise. A window in which
-    /// the prompt made the model leave a sentence out is also written without it.
+    /// for every 30-second window; only its last 223 tokens are used. It guides; it does not force. A prompt can make the
+    /// model leave a sentence out, so every window is also decoded without it (about twice the time of a call without a prompt); a window
+    /// where that shows clearly more text is written without the prompt.
     /// Needs the model's BPE merges (<c>merges.txt</c> or <c>tokenizer.json</c>), which Whisper models ship.
     /// <para>Default: null</para>
     /// </summary>
@@ -209,7 +208,8 @@ public sealed class TranscribeOptions
     /// quietly for the detector are lost, so compare on your own recordings. The model is downloaded on first use to the same
     /// cache, under the same <see cref="TranscriberOptions.DisableAutoDownload"/> rule, as the transcription model;
     /// <see cref="LocalVoiceActivityDetector.DownloadAsync"/> fetches it ahead. Whisper decodes with timestamp tokens so that
-    /// segments follow speech.
+    /// segments follow speech. What was left out is in <see cref="TranscriptionResult.LeftOutSegments"/>; the streaming call
+    /// passes over it silently.
     /// <para>Default: false</para>
     /// </summary>
     public bool SpeechOnly { get; set; }

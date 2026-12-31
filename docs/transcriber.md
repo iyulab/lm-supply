@@ -176,14 +176,12 @@ It is encoded with the model's BPE merges and placed before the start-of-transcr
 `<|startofprev|>`, as Whisper does, for every 30-second window; only its last 223 tokens are used. It
 guides rather than forces: the audio still decides. Before v0.64.0 the option was accepted and ignored.
 
-In audio longer than 30 seconds the model can take the prompt as a cue to write a whole window without
-timestamps. The next window would then start at the wrong place, so that window is decoded again without
-the prompt, which does not guide the words in it.
-
-A prompt can also make the model leave a sentence out: it closes a segment seconds after the words it wrote
-for it, always on a whole second. A window with such an end is decoded a second time without the prompt, and
-that text is used only if it holds clearly more; otherwise the prompted text stays. This check needs
-timestamps, so it covers audio longer than 30 seconds, and shorter audio with `WordTimestamps`.
+A prompt can also make the model leave a sentence out, and nothing in the text says so. Every window is
+therefore decoded a second time without the prompt, and that text is used only if it holds clearly more;
+otherwise the prompted text stays. The same goes for a window the prompt makes the model write without
+timestamps, when more audio follows: the next window would start at the wrong place. In a window written
+without the prompt, the prompt does not guide the words. The second decode
+reuses the encoder's output; with Whisper Base on the CPU a call with a prompt takes about twice as long as one without.
 
 ### Temperature and fallback
 
@@ -238,7 +236,12 @@ fetches it ahead).
 
 ```csharp
 var clean = await transcriber.TranscribeAsync("news.wav", new TranscribeOptions { SpeechOnly = true });
+foreach (var segment in clean.LeftOutSegments)   // what the filter took out: times, text, AvgLogProb
+    Console.WriteLine($"left out: {segment}");
 ```
+
+`TranscribeStreamingAsync` passes over such segments silently. In a `ModelLifecycle` the detector is
+`VoiceActivityArtifacts` (kind `"voice-activity"`, id `"default"`): its own status, download and delete.
 
 ### Speaker diarization
 

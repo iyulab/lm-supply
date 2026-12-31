@@ -332,6 +332,7 @@ Console.WriteLine(result.Text);
 Console.WriteLine($"Language: {result.Language}");
 
 // Leave out sentences written where nobody speaks, such as a closing line over the end music (voice activity detection, 2.2 MB)
+// What was taken out is in clean.LeftOutSegments
 var clean = await transcriber.TranscribeAsync("news.wav", new TranscribeOptions { SpeechOnly = true });
 
 // Who said what: speaker labels per segment (local diarization)
@@ -1122,6 +1123,7 @@ RuntimeManager.Configure(new RuntimeManagerOptions
 A host that must not download before the user agrees asks each model package the same three questions through
 `LMSupply.Lifecycle.IModelArtifacts` — `GeneratorArtifacts(options)`, `EmbedderArtifacts(options)`, `RerankerArtifacts(options)`,
 `TranscriberArtifacts(options)`, `DiarizationArtifacts(options)` (the speaker-diarization pair, one id `"default"`),
+`VoiceActivityArtifacts(options)` (the voice activity detector, one id `"default"`),
 `CaptionerArtifacts(options)`, `OcrArtifacts(options)` (its id is a language code, as for
 `LocalOcr.LoadForLanguageAsync`), `DetectorArtifacts(options)`, `SegmenterArtifacts(options)`, `TranslatorArtifacts(options)`, `SynthesizerArtifacts(options)`, `DeciderArtifacts(options)` and `ImageGeneratorArtifacts(options)`, built with the options
 the later load will use:

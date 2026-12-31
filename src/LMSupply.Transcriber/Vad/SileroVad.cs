@@ -55,16 +55,22 @@ internal sealed class SileroVad : IAsyncDisposable
         return Path.Combine(directory, ModelFile);
     }
 
+    /// <summary>
+    /// The provider a load runs on. A 2 MB recurrent model runs one 32 ms window at a time, and a GPU only adds a transfer per
+    /// window, so Auto is the CPU.
+    /// </summary>
+    internal static ExecutionProvider ProviderOf(LMSupplyOptionsBase options)
+        => options.Provider == ExecutionProvider.Auto ? ExecutionProvider.Cpu : options.Provider;
+
     public static async Task<SileroVad> LoadAsync(
         LMSupplyOptionsBase options, bool localFilesOnly,
         IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
     {
         var path = await FetchAsync(options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory(), localFilesOnly, progress, cancellationToken);
 
-        // A 2 MB recurrent model run one 32 ms window at a time: a GPU only adds a transfer per window, so Auto is the CPU.
-        // For the same reason one thread is the default: there is nothing in a window to share out.
+        // One thread is the default: there is nothing in a 32 ms window to share out.
         var session = await OnnxSessionFactory.CreateAsync(
-            path, options.Provider == ExecutionProvider.Auto ? ExecutionProvider.Cpu : options.Provider,
+            path, ProviderOf(options),
             session => session.ApplyCommonOptions(options.LogLevel, options.ThreadCount ?? 1), progress, cancellationToken);
         return new SileroVad(session);
     }

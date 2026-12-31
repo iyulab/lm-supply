@@ -189,6 +189,7 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
         var speech = await _speechOnly.DetectAsync(samples, options, cancellationToken);
 
         var allSegments = new List<TranscriptionSegment>();
+        var leftOut = new List<TranscriptionSegment>();
         string? language = null;
         float? languageProbability = null;
 
@@ -205,8 +206,8 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
 
             foreach (var segment in window.Segments)
             {
-                if (Vad.SpeechOnlyStage.Keeps(segment, speech))
-                    allSegments.Add(CopyWith(segment, allSegments.Count, 0));
+                var target = Vad.SpeechOnlyStage.Keeps(segment, speech) ? allSegments : leftOut;
+                target.Add(CopyWith(segment, target.Count, 0));
             }
         }
 
@@ -220,6 +221,7 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
             Language = language ?? "en",
             LanguageProbability = languageProbability,
             Segments = postSegments,
+            LeftOutSegments = leftOut,
             DurationSeconds = duration,
             InferenceTimeMs = sw.Elapsed.TotalMilliseconds
         };
@@ -353,25 +355,14 @@ internal sealed class OnnxTranscriberModel : ITranscriberModel, Diarization.IDia
 
             var decoderResult = await RunDecoderAsync(encoderOutput, chunkDurationSeconds, options, language, cancellationToken);
 
-            // The prompt holds no timestamps, and the model may go on writing without any. Where its text stopped is then
-            // unknown, the window would count as used to its end, and the sentence the end cut through would be lost.
-            if (moreFollows && options?.InitialPrompt is not null && decoderResult.LastClosedSegmentEnd is null
-                && !WhisperDecoder.HoldsNoSpeech(decoderResult, options))
-            {
-                Trace.TraceInformation("[OnnxTranscriberModel] No timestamp in a window decoded with the prompt; decoding it without.");
-                var plain = await RunDecoderAsync(
-                    encoderOutput, chunkDurationSeconds, options.WithoutPrompt(), language, cancellationToken);
-                if (plain.LastClosedSegmentEnd is not null)
-                {
-                    decoderResult = plain;
-                }
-            }
-            else if (options?.InitialPrompt is not null && PromptedWindowCheck.ClosesOnAWholeSecond(decoderResult)
-                && !WhisperDecoder.HoldsNoSpeech(decoderResult, options))
+            // A prompt can make the model leave speech out, and nothing in the prompted text says so: only the same window
+            // decoded without it does. The encoder does not run again.
+            if (!string.IsNullOrWhiteSpace(options?.InitialPrompt) && !WhisperDecoder.HoldsNoSpeech(decoderResult, options))
             {
                 var plain = await RunDecoderAsync(
                     encoderOutput, chunkDurationSeconds, options.WithoutPrompt(), language, cancellationToken);
-                if (PromptedWindowCheck.LeftSpeechOut(decoderResult, plain, moreFollows))
+                if (PromptedWindowCheck.PlainIsNeeded(
+                    decoderResult, plain, moreFollows, options.CompressionRatioThreshold))
                 {
                     Trace.TraceInformation("[OnnxTranscriberModel] The prompt cost speech in this window; using the decode without it.");
                     decoderResult = plain;

@@ -4,10 +4,10 @@ namespace LMSupply.Transcriber.Decoding;
 /// Whether a window decoded with <see cref="TranscribeOptions.InitialPrompt"/> left speech out.
 /// </summary>
 /// <remarks>
-/// After a prompt, which holds no timestamps, the model may stop following the audio's clock and close a segment on a
-/// whole second, well after the words it wrote for it. What was said in between is in no segment, and the next
-/// window starts behind it. Timestamps are 20 ms apart, so an end on a whole second is rare otherwise: it is the sign
-/// that makes a second decode worth its time, and that decode shows whether anything is missing.
+/// After a prompt, which holds no timestamps, the model may stop following the audio's clock and close a segment well
+/// after the words it wrote for it. What was said in between is in no segment, and the next window starts behind it.
+/// Neither the times nor the text of such a segment differ from a slow speaker's, so every prompted window is decoded a
+/// second time without the prompt, and the two are compared.
 /// </remarks>
 internal static class PromptedWindowCheck
 {
@@ -28,8 +28,33 @@ internal static class PromptedWindowCheck
             .Any(s => s.End > 0 && Math.Abs(s.End - Math.Round(s.End)) < WholeSecondTolerance);
 
     /// <summary>
+    /// Whether the transcript takes <paramref name="plain"/>, the same window decoded without the prompt, instead of
+    /// <paramref name="prompted"/>.
+    /// </summary>
+    /// <param name="prompted">The window decoded with the prompt.</param>
+    /// <param name="plain">The same window decoded without it.</param>
+    /// <param name="moreFollows">Whether audio follows the window.</param>
+    /// <param name="compressionThreshold">Above this compression ratio the plain text repeats itself: more of it is not more speech.</param>
+    internal static bool PlainIsNeeded(DecodingResult prompted, DecodingResult plain, bool moreFollows, float compressionThreshold)
+    {
+        if (plain.CompressionRatio > compressionThreshold)
+        {
+            return false;
+        }
+
+        // Without a timestamp it is unknown where the prompted text stopped. The window would count as used to its end, and
+        // the sentence the end cut through would be lost.
+        if (moreFollows && prompted.LastClosedSegmentEnd is null)
+        {
+            return plain.LastClosedSegmentEnd is not null;
+        }
+
+        return LeftSpeechOut(prompted, plain, moreFollows);
+    }
+
+    /// <summary>
     /// Whether <paramref name="plain"/>, the same window without the prompt, holds clearly more text over the time the
-    /// prompted decode accounts for.
+    /// prompted decode accounts for: up to its last closed segment's end, or the whole window when it is the last one.
     /// </summary>
     /// <param name="prompted">The window decoded with the prompt.</param>
     /// <param name="plain">The same window decoded without it.</param>
@@ -44,7 +69,8 @@ internal static class PromptedWindowCheck
             return false;
         }
 
-        var end = kept[^1].End;
+        // Nothing reads the last window's rest again, so text after the prompted end is missing there too.
+        var end = moreFollows ? kept[^1].End : double.PositiveInfinity;
         var written = kept.Sum(s => Characters(s.Text));
         var heard = plain.Segments.Where(s => s.Start <= end - MinOverlapSeconds).Sum(s => Characters(s.Text));
         return heard - written >= Math.Max(MinMissingCharacters, written * MinMissingShare);

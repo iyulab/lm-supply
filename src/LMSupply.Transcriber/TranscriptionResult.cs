@@ -26,6 +26,13 @@ public sealed class TranscriptionResult
     public IReadOnlyList<TranscriptionSegment> Segments { get; init; } = [];
 
     /// <summary>
+    /// Gets the segments <see cref="TranscribeOptions.SpeechOnly"/> left out of <see cref="Segments"/> and <see cref="Text"/>,
+    /// in time order, with an <see cref="TranscriptionSegment.Id"/> of their own from 0. Empty when the option is off or
+    /// nothing was left out. A sentence spoken too quietly for the detector is here, so a caller can show or count what is missing.
+    /// </summary>
+    public IReadOnlyList<TranscriptionSegment> LeftOutSegments { get; init; } = [];
+
+    /// <summary>
     /// Gets the total audio duration in seconds.
     /// </summary>
     public double? DurationSeconds { get; init; }

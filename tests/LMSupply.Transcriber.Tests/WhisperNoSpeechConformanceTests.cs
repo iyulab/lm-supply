@@ -83,6 +83,14 @@ public sealed class WhisperNoSpeechConformanceTests
             all.Segments.Should().Contain(s => s.Start > 11.5, "without the filter something is written for the noise");
             filtered.Segments.Select(s => s.Text).Should().Equal(all.Segments.Where(s => s.Start < 11).Select(s => s.Text));
             streamed.Should().Equal(filtered.Segments.Select(s => s.Text));
+
+            all.LeftOutSegments.Should().BeEmpty("the filter was off");
+            filtered.LeftOutSegments.Should().NotBeEmpty().And.OnlyContain(s => s.Start > 11 && s.AvgLogProb != null);
+            filtered.LeftOutSegments.Select(s => s.Id).Should().Equal(Enumerable.Range(0, filtered.LeftOutSegments.Count));
+
+            var labelled = await model.TranscribeAsync(
+                wav, new TranscribeOptions { NoSpeechThreshold = 2f, Seed = 1, SpeechOnly = true, Diarize = true }, ct);
+            labelled.LeftOutSegments.Select(s => s.Text).Should().Equal(filtered.LeftOutSegments.Select(s => s.Text));
         }
         finally
         {

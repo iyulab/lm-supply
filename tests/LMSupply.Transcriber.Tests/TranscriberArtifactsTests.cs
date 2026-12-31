@@ -160,6 +160,34 @@ public sealed class TranscriberArtifactsTests : IDisposable
     }
 
     [Fact]
+    public async Task TheVoiceActivityKind_ReportsAndDeletesTheDetectorOnly()
+    {
+        using var runtime = BundledRuntime.Use(_cache + "-runtime");
+        SeedCachedModel();
+        var detector = new VoiceActivityArtifacts(new VoiceActivityDetectorOptions { CacheDirectory = _cache, DisableAutoDownload = true });
+        const string id = VoiceActivityArtifacts.DefaultModelId;
+        detector.Kind.Should().Be("voice-activity");
+
+        (await detector.IsAvailableOfflineAsync(id, Ct)).Should().BeFalse();
+        (await detector.GetRemainingDownloadAsync(id, Ct)).ModelBytes.Should().Be(LocalVoiceActivityDetector.DownloadSizeBytes);
+        await FluentActions.Awaiting(() => detector.DownloadAsync(id, cancellationToken: Ct))
+            .Should().ThrowAsync<LMSupply.Exceptions.ModelNotFoundException>("nothing is cached and downloads are disabled");
+
+        var file = Path.Combine(CacheManager.GetModelDirectory(_cache, LMSupply.Transcriber.Vad.SileroVad.Repo), LMSupply.Transcriber.Vad.SileroVad.ModelFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllBytesAsync(file, [1, 2, 3], Ct);
+
+        await detector.DownloadAsync(id, cancellationToken: Ct);
+        (await detector.IsAvailableOfflineAsync(id, Ct)).Should().BeTrue();
+        (await detector.GetRemainingDownloadAsync(id, Ct)).ModelBytes.Should().Be(0);
+
+        detector.Delete(id).Should().BeTrue();
+        (await detector.IsAvailableOfflineAsync(id, Ct)).Should().BeFalse();
+        (await new TranscriberArtifacts(Options()).IsAvailableOfflineAsync("default", Ct)).Should().BeTrue("the transcriber model is kept");
+        FluentActions.Invoking(() => detector.Delete("whisper-base")).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
     public async Task Download_WithEverythingCached_KeepsItAvailableOffline()
     {
         using var runtime = BundledRuntime.Use(_cache + "-runtime");

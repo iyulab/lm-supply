@@ -137,12 +137,13 @@ internal sealed class ParakeetTdtTranscriberModel : ITranscriberModel, Diarizati
         var stopwatch = Stopwatch.StartNew();
         var speech = await _speechOnly.DetectAsync(samples, options, cancellationToken);
         var segments = new List<TranscriptionSegment>();
+        var leftOut = new List<TranscriptionSegment>();
         foreach (var (chunk, offsetSeconds) in Windows(samples))
         {
             foreach (var segment in await TranscribeWindowAsync(chunk, offsetSeconds, cancellationToken))
             {
-                if (Vad.SpeechOnlyStage.Keeps(segment, speech))
-                    segments.Add(WithId(segment, segments.Count));
+                var target = Vad.SpeechOnlyStage.Keeps(segment, speech) ? segments : leftOut;
+                target.Add(WithId(segment, target.Count));
             }
         }
         stopwatch.Stop();
@@ -153,6 +154,7 @@ internal sealed class ParakeetTdtTranscriberModel : ITranscriberModel, Diarizati
             Language = options?.Language ?? "und",
             LanguageProbability = null,
             Segments = segments,
+            LeftOutSegments = leftOut,
             DurationSeconds = AudioProcessor.GetDurationSeconds(samples),
             InferenceTimeMs = stopwatch.Elapsed.TotalMilliseconds
         };

@@ -58,6 +58,15 @@ public sealed class PromptedWindowCheckTests
     }
 
     [Fact]
+    public void InTheLastWindow_TextAfterThePromptedEndIsMissing_BecauseNothingReadsItAgain()
+    {
+        var prompted = Window(1, (0, 9.0, First));
+        var plain = Window(2, (0, 9.2, First), (9.2, 14.4, Second));
+
+        PromptedWindowCheck.LeftSpeechOut(prompted, plain, moreFollows: false).Should().BeTrue();
+    }
+
+    [Fact]
     public void APlainDecodeWithoutTimestamps_CannotSayWhereToGoOn()
     {
         var plain = Window(0, (0, 30, First + Second + Third));
@@ -65,8 +74,44 @@ public sealed class PromptedWindowCheckTests
         PromptedWindowCheck.LeftSpeechOut(Window(1, (0, 14.0, First)), plain, moreFollows: true).Should().BeFalse();
     }
 
-    private static DecodingResult Window(int closed, params (double Start, double End, string Text)[] segments) => new()
+    [Fact]
+    public void ASentenceMissingWithNoSignInTheTimes_IsTakenFromThePlainDecode()
     {
+        var prompted = Window(2, (0, 16.3, First), (16.3, 22.7, Third));
+        var plain = Window(3, (0, 8.8, First), (8.8, 16.3, Second), (16.3, 22.7, Third));
+
+        PromptedWindowCheck.PlainIsNeeded(prompted, plain, moreFollows: false, Threshold).Should().BeTrue();
+        PromptedWindowCheck.PlainIsNeeded(plain, plain, moreFollows: false, Threshold).Should().BeFalse("nothing is missing");
+    }
+
+    [Fact]
+    public void APromptedWindowWithoutTimestamps_GivesWayToAPlainOneThatHasThem_WhenAudioFollows()
+    {
+        var prompted = Window(0, (0, 30, First + Second + Third));
+        var plain = Window(2, (0, 9.2, First), (9.2, 14.4, Second), (14.4, 30, Third));
+
+        PromptedWindowCheck.PlainIsNeeded(prompted, plain, moreFollows: true, Threshold).Should().BeTrue();
+        PromptedWindowCheck.PlainIsNeeded(prompted, plain, moreFollows: false, Threshold).Should().BeFalse("nothing is read after it");
+        PromptedWindowCheck.PlainIsNeeded(prompted, prompted, moreFollows: true, Threshold).Should().BeFalse("the other says no more");
+    }
+
+    [Fact]
+    public void APlainDecodeThatRepeatsItself_IsNotMoreSpeech()
+    {
+        var prompted = Window(1, (0, 20.0, First));
+        var plain = Window(2, 3.1f, (0, 9.2, First), (9.2, 19.8, string.Concat(Enumerable.Repeat(Second, 6))));
+
+        PromptedWindowCheck.PlainIsNeeded(prompted, plain, moreFollows: true, Threshold).Should().BeFalse();
+    }
+
+    private const float Threshold = 2.4f;
+
+    private static DecodingResult Window(int closed, params (double Start, double End, string Text)[] segments)
+        => Window(closed, 1.2f, segments);
+
+    private static DecodingResult Window(int closed, float compression, params (double Start, double End, string Text)[] segments) => new()
+    {
+        CompressionRatio = compression,
         Text = string.Concat(segments.Select(s => s.Text)),
         Language = "en",
         Segments = [.. segments.Select((s, i) => new TranscriptionSegment { Id = i, Start = s.Start, End = s.End, Text = s.Text })],
