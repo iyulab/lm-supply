@@ -18,19 +18,19 @@
          machine and an Intel machine). Held on 1.31.x / 0.19.x until those pass on the new versions; revisit by 2026-11-29. The bump is on the topic branch deps/ort-1.32: it passes everything that runs on macOS arm64 (CPU); the CUDA path and the plugin on an Intel GPU are still to run. -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
     <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
-    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1" />
     <!-- Vision Dependencies -->
-    <PackageVersion Include="SkiaSharp" Version="4.156.1" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.156.1" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <!-- Audio Dependencies -->
-    <PackageVersion Include="NAudio" Version="3.3.0" />
+    <PackageVersion Include="NAudio" Version="3.4.0" />
     <PackageVersion Include="NAudio.Lame" Version="2.1.0" />
     <!-- Pure-managed MP3 decoder for NAudio 3's cross-platform build, which no longer bundles one. It is built
          against NAudio.Core 3.0.1 and asks for that version or later, so it does not hold NAudio back. -->
-    <PackageVersion Include="NLayer.NAudioSupport" Version="3.0.1" />
+    <PackageVersion Include="NLayer.NAudioSupport" Version="3.1.1" />
     <!-- Pure-managed Opus decoder: audio recorded in a browser (MediaRecorder WebM/Opus, Ogg/Opus) is decoded without a
          native library, the same cross-platform stance as NLayer above. -->
-    <PackageVersion Include="Concentus" Version="2.2.2" />
+    <PackageVersion Include="Concentus" Version="2.2.3" />
     <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
     <!-- ONNX Runtime GenAI for LLM Inference. The 0.x API changes between minors, and the generator paths are covered
          only by the integration and local-model suites, which CI does not run: move it only after those suites pass on
@@ -41,29 +41,29 @@
     <!-- GPU Providers (optional, user installs separately) -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.31.1" />
     <!-- Testing (xUnit v3 / Microsoft.Testing.Platform) -->
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="Iyu.Conventions.Testing" Version="0.13.0" />
     <PackageVersion Include="Iyu.Conventions.Testing.Snippets" Version="0.13.0" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.14" />
     <!-- Benchmarking -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <!-- Build Tooling -->
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
     <!-- Console Host -->
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.1" />
     <!-- The M.E.AI contracts LMSupply.Embedder (IEmbeddingGenerator) and LMSupply.Generator (IChatClient) implement. -->
-    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14" />
     <!--
       The console host uses it directly for the Bearer security scheme (console/host/Program.cs). Swashbuckle.AspNetCore 11.x
       is built against Microsoft.OpenApi 3.x; keep the two on the same major version.
     -->
-    <PackageVersion Include="Microsoft.OpenApi" Version="3.11.0" />
+    <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />
   </ItemGroup>
 </Project>
