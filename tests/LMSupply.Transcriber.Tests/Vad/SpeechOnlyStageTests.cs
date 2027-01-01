@@ -17,7 +17,7 @@ public sealed class SpeechOnlyStageTests
     [InlineData(150.0, 150.0, false)]  // no length, no speech
     public void A_segment_stays_when_enough_of_it_is_speech(double start, double end, bool stays)
     {
-        var segment = new TranscriptionSegment { Id = 0, Start = start, End = end, Text = "text" };
+        var segment = new TranscriptionSegment { Id = 0, Start = start, End = end, Text = "Thank you for watching the news." };
 
         SpeechOnlyStage.Keeps(segment, s_speech).Should().Be(stays);
         SpeechOnlyStage.Keeps(segment, speech: null).Should().BeTrue("the filter was not asked for");
