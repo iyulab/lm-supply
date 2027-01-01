@@ -183,4 +183,19 @@ public sealed class MaskPrompt : SamPrompt
         ArgumentNullException.ThrowIfNull(mask);
         Mask = mask;
     }
+
+    internal MaskPrompt(bool[,] mask, float[] lowResLogits, int imageWidth, int imageHeight)
+        : this(mask)
+    {
+        LowResLogits = lowResLogits;
+        ImageWidth = imageWidth;
+        ImageHeight = imageHeight;
+    }
+
+    // What the decoder predicted for the mask, and the size of the image it predicted it on.
+    internal float[]? LowResLogits { get; }
+
+    internal int ImageWidth { get; }
+
+    internal int ImageHeight { get; }
 }

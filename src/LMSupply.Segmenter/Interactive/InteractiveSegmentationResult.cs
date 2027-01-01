@@ -43,6 +43,25 @@ public sealed class InteractiveSegmentationResult
     /// Gets the best IoU score.
     /// </summary>
     public float BestScore => IoUScores.Count > 0 ? IoUScores[0] : 0;
+
+    // The decoder's own low-resolution logits of each mask, in the order of Masks; empty when the decoder gave none.
+    internal IReadOnlyList<float[]> LowResLogits { get; init; } = [];
+
+    /// <summary>
+    /// A mask of this result as the prompt that <see cref="IInteractiveSession.RefineAsync"/> refines. It carries what the model
+    /// itself predicted for every place, which says more than the yes/no mask; use it in a session of the same image.
+    /// </summary>
+    /// <param name="maskIndex">The index in <see cref="Masks"/>; 0 is the best one.</param>
+    /// <returns>The mask prompt.</returns>
+    public MaskPrompt ToMaskPrompt(int maskIndex = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maskIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(maskIndex, Masks.Count);
+
+        return maskIndex < LowResLogits.Count
+            ? new MaskPrompt(Masks[maskIndex].Mask, LowResLogits[maskIndex], ImageWidth, ImageHeight)
+            : new MaskPrompt(Masks[maskIndex].Mask);
+    }
 }
 
 /// <summary>
@@ -106,8 +125,11 @@ public interface IInteractiveSession : IDisposable, IAsyncDisposable
     /// <summary>
     /// Performs segmentation with previous mask for refinement.
     /// </summary>
-    /// <param name="points">Point prompts for refinement.</param>
-    /// <param name="previousMask">Previous mask to refine.</param>
+    /// <param name="points">Every point so far, the ones that made the previous mask and the correcting ones.</param>
+    /// <param name="previousMask">
+    /// Previous mask to refine: <see cref="InteractiveSegmentationResult.ToMaskPrompt"/> of an earlier result, or a mask of your own
+    /// that covers the whole image.
+    /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Refined segmentation result.</returns>
     Task<InteractiveSegmentationResult> RefineAsync(

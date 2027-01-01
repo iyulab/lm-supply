@@ -131,7 +131,14 @@ var result = await session.SegmentAsync([new PointPrompt(520, 250, PointLabel.Fo
 bool[,] mask = result.BestMask.Mask;                                          // [y, x], original image size
 
 var boxed = await session.SegmentAsync(new BoxPrompt(400, 130, 240, 240));   // x, y, width, height
+
+// To correct an outline, pass every point so far together with the earlier result.
+PointPrompt[] points = [PointPrompt.Foreground(520, 250), PointPrompt.Background(700, 90)];
+var refined = await session.RefineAsync(points, result.ToMaskPrompt());       // ToMaskPrompt(i) refines another candidate
 ```
+
+`ToMaskPrompt` keeps what the model predicted for every place, not only the yes/no mask. A mask of your own goes in with
+`new MaskPrompt(mask)`; it is `[y, x]` and covers the whole image.
 
 `LocalSegmenter.LoadAsync("interactive")` throws: the semantic-segmentation entry point cannot run a prompt-based model.
 

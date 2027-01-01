@@ -329,6 +329,9 @@ internal sealed class MobileSamSession : IInteractiveSession
     public int ImageHeight { get; }
     public bool IsReady => !_disposed;
 
+    // The decoder's own 256x256 prediction, as logits: what its mask_input was trained to take back.
+    private const string LowResMasks = "low_res_masks";
+
     internal MobileSamSession(
         MobileSamModel model,
         DenseTensor<float> imageEmbedding,
@@ -411,13 +414,18 @@ internal sealed class MobileSamSession : IInteractiveSession
             // provider crashes, the session moves to the next provider and the run is retried once.
             return await _decoderSession.RunWithRecoveryAsync((session, runOptions) =>
             {
-                using var outputs = session.Run(inputs, ["masks", "iou_predictions"], runOptions);
+                using var outputs = session.Run(
+                    inputs,
+                    session.OutputMetadata.ContainsKey(LowResMasks) ? ["masks", "iou_predictions", LowResMasks] : ["masks", "iou_predictions"],
+                    runOptions);
                 var masksTensor = outputs.First(o => o.Name == "masks").AsTensor<float>();
                 var iouTensor = outputs.First(o => o.Name == "iou_predictions").AsTensor<float>();
 
+                var lowResTensor = outputs.FirstOrDefault(o => o.Name == LowResMasks)?.AsTensor<float>();
+
                 sw.Stop();
 
-                return CreateResult(masksTensor, iouTensor, multimask, sw.Elapsed.TotalMilliseconds);
+                return CreateResult(masksTensor, iouTensor, lowResTensor, multimask, sw.Elapsed.TotalMilliseconds);
             }, cancellationToken: cancellationToken);
         }
         finally
@@ -431,13 +439,14 @@ internal sealed class MobileSamSession : IInteractiveSession
         MaskPrompt previousMask,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(previousMask);
         var sw = Stopwatch.StartNew();
         var pointsList = points.ToList();
 
         // Prepare prompts
         var (pointCoords, pointLabels) = PreparePointPrompts(pointsList, null);
         var hasMask = new DenseTensor<float>(new float[] { 1 }, [1]);
-        var maskInput = PrepareMaskInput(previousMask);
+        var maskInput = new DenseTensor<float>(MaskInput.Prepare(previousMask, ImageWidth, ImageHeight), [1, 1, MaskInput.Size, MaskInput.Size]);
         var origImSize = new DenseTensor<float>(new float[] { ImageHeight, ImageWidth }, [2]);
 
         return await RunDecoderAsync(pointCoords, pointLabels, hasMask, maskInput, origImSize, multimask: false, sw, cancellationToken);
@@ -493,33 +502,10 @@ internal sealed class MobileSamSession : IInteractiveSession
         return (coords, labels);
     }
 
-    private static DenseTensor<float> PrepareMaskInput(MaskPrompt mask)
-    {
-        // Resize mask to 256x256 and convert to tensor
-        var tensor = new DenseTensor<float>([1, 1, 256, 256]);
-
-        var scaleX = (float)256 / mask.Mask.GetLength(1);
-        var scaleY = (float)256 / mask.Mask.GetLength(0);
-
-        for (int y = 0; y < 256; y++)
-        {
-            for (int x = 0; x < 256; x++)
-            {
-                var srcX = (int)(x / scaleX);
-                var srcY = (int)(y / scaleY);
-                srcX = Math.Clamp(srcX, 0, mask.Mask.GetLength(1) - 1);
-                srcY = Math.Clamp(srcY, 0, mask.Mask.GetLength(0) - 1);
-
-                tensor[0, 0, y, x] = mask.Mask[srcY, srcX] ? 1f : 0f;
-            }
-        }
-
-        return tensor;
-    }
-
     private InteractiveSegmentationResult CreateResult(
         Tensor<float> masksTensor,
         Tensor<float> iouTensor,
+        Tensor<float>? lowResTensor,
         bool multimask,
         double inferenceTimeMs)
     {
@@ -533,6 +519,7 @@ internal sealed class MobileSamSession : IInteractiveSession
 
         var masks = new List<SegmentationMask>();
         var iouScores = new List<float>();
+        var lowResLogits = new List<float[]>();
 
         // Get IoU scores
         var scores = new List<(int Index, float Score)>();
@@ -566,6 +553,8 @@ internal sealed class MobileSamSession : IInteractiveSession
 
             masks.Add(new SegmentationMask(boolMask, 0) { Label = "object" });
             iouScores.Add(score);
+            if (lowResTensor is not null)
+                lowResLogits.Add(MaskInput.Copy(lowResTensor, maskIdx));
         }
 
         return new InteractiveSegmentationResult
@@ -574,7 +563,8 @@ internal sealed class MobileSamSession : IInteractiveSession
             IoUScores = iouScores,
             ImageWidth = ImageWidth,
             ImageHeight = ImageHeight,
-            InferenceTimeMs = inferenceTimeMs
+            InferenceTimeMs = inferenceTimeMs,
+            LowResLogits = lowResLogits
         };
     }
 

@@ -12,6 +12,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 - **`OcrOptions.LocalContrastGain` reads embossed, engraved and stamped letters** that have the color of what they stand on. It raises local contrast before detection and recognition; 4 is a good first value, and the default 0 reads the image as it is. See "Embossed, engraved and stamped letters" in `docs/ocr.md`.
 
+- **`InteractiveSegmentationResult.ToMaskPrompt()` hands a result to `RefineAsync` with everything the model predicted**, not only the yes/no mask. `ToMaskPrompt(i)` takes another candidate.
+
 ### Changed
 
 - **Breaking by observation: the `korean` voice is much easier to understand.** The built-in phonemizer wrote symbols that were not the ones the voice was trained on. By the transcripts of Whisper Large V3 Turbo over 35 sentences, the character error rate fell from 8.0% to 1.1% for prose and from 19.0% to 6.7% for sentences with numbers, level with the same voice reading eSpeak NG's own phonemes. `SynthesisResult.Phonemes` holds other symbols than before for Korean text; nothing else needs a change.
@@ -24,6 +26,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 - **`SpeechOnly` keeps most short answers.** A «No.» whose segment is stamped longer than the word was left out, because little of the segment is speech. A segment now also stays when the speech at it is long enough to say its text. In eight consultation recordings 18 of 500 spoken segments are left out instead of 46 (`default`), and 14 of 380 instead of 31 (`parakeet-tdt`); of the 59 and 24 lines nobody said, 26 instead of 36 and 5 instead of 9 are. The documentation says that short answers can still be lost.
 - **An AMD GPU on Linux is used again.** llama.cpp stopped shipping its Linux ROCm build on 2026-12-18 (after b13468), and a first download or an update since then took the CPU build. A GPU backend the release has no build for is now replaced by the Vulkan build, and by the CPU build only when there is no Vulkan build either. This holds for CUDA and SYCL too. The host needs a Vulkan driver.
+
+- **`RefineAsync` no longer gives a worse outline than the same clicks without the earlier mask.** The mask reached the decoder stretched when the image is not square, and as 1 and 0 where it expects a positive and a negative value. On 1,322 cell nuclei in 696x520 pictures, each clicked twice, 96.4% now come out with an IoU of 0.7 or more, against 93.8% for the two clicks alone.
 
 ### Dependencies
 
