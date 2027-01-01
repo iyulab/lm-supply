@@ -33,7 +33,7 @@ public sealed class DeciderOptions : LMSupplyOptionsBase
     /// <summary>
     /// Gets or sets a temperature per question kind, applied to the answer probabilities as p ∝ p^(1/T). T above 1
     /// flattens them, below 1 sharpens them. A kind with a temperature reports <see cref="Decision.Calibrated"/>.
-    /// Fitting the values to your data is up to you; this only applies them. Null or a missing kind: unchanged.
+    /// <see cref="DecisionCalibration.FitTemperature"/> fits the values to your data. Null or a missing kind: unchanged.
     /// </summary>
     public IReadOnlyDictionary<DecisionKind, double>? Temperature { get; set; }
 

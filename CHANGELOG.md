@@ -12,6 +12,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 - **`OcrOptions.LocalContrastGain` reads embossed, engraved and stamped letters** that have the color of what they stand on. It raises local contrast before detection and recognition; 4 is a good first value, and the default 0 reads the image as it is. See "Embossed, engraved and stamped letters" in `docs/ocr.md`.
 
+- **The decider can be calibrated on your own data: `DecisionCalibration`.** The same stated probability means different things on different models: of the answers stated at 0.95 or more on a yes/no set, gemma-4-E4B was right in 82%, Qwen3.5-4B in 93%. `FitTemperature` takes decisions with their right answers (`LabelledDecision`) and returns the temperature per question kind with the calibration error before and after; `Measure` checks it on other decisions. See "Calibration" in `docs/decider.md`.
+
 - **`InteractiveSegmentationResult.ToMaskPrompt()` hands a result to `RefineAsync` with everything the model predicted**, not only the yes/no mask. `ToMaskPrompt(i)` takes another candidate.
 
 ### Changed

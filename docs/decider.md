@@ -82,16 +82,52 @@ the tokenizer splits throws `NotSupportedException` naming the label and its tok
 
 ## Calibration
 
-The probabilities are the model's own and are not guaranteed to match how often the model is right. `DeciderOptions.Temperature`
-applies a temperature per question kind, p ∝ p^(1/T) renormalized — T above 1 flattens, below 1 sharpens — and then
-`Decision.Calibrated` is `true`. LMSupply only applies the value; fitting it to labelled data is up to you.
+**The same probability means different things on different models.** Before you put a threshold on `Confidence` (keep what is
+above 0.95, send the rest to a person), measure it on your own data. Two models that are right about equally often, on 700
+questions each:
+
+| | gemma-4-E4B (Q4_0) | Qwen3.5-4B (Q4_K_M) |
+|---|---|---|
+| AG News, 4-way choice: right / mean stated confidence | 84.4% / 95.6% | 87.7% / 92.9% |
+| of the answers stated at 0.95 or more, right | 90.3% | 94.2% |
+| calibration error, as given → with a fitted temperature | 11.2% → 2.3% (T 2.47) | 5.8% → 5.6% (T 1.70) |
+| BoolQ, yes/no: right / mean stated confidence | 78.3% / 96.4% | 84.9% / 90.7% |
+| of the answers stated at 0.95 or more, right | 82.4% | 92.9% |
+| calibration error, as given → with a fitted temperature | 18.1% → 5.1% (T 3.22) | 5.9% → 2.8% (T 1.46) |
+
+The temperatures were fitted on 300 other questions of each set. They differ per model, per question kind and per data, so do
+not copy them.
+
+`DeciderOptions.Temperature` applies a temperature per question kind, p ∝ p^(1/T) renormalized — T above 1 flattens, below 1
+sharpens — and then `Decision.Calibrated` is `true`. It changes how sure an answer says it is, never which answer comes first.
+`DecisionCalibration` fits it to decisions whose right answer you know; a few hundred of a kind is a good number:
 
 ```csharp
-var options = new DeciderOptions
+// The decider is loaded without a temperature; each example has its right answer (YesNo and Score work the same way).
+static async Task<DeciderOptions> CalibrateAsync(
+    IDeciderModel decider, DecisionQuestion question, IReadOnlyList<(string Text, string Team)> examples)
 {
-    Temperature = new Dictionary<DecisionKind, double> { [DecisionKind.Choice] = 1.4 },
-};
+    var labelled = new List<LabelledDecision>();
+    foreach (var (text, team) in examples)
+        labelled.Add(LabelledDecision.Choice(await decider.DecideAsync(text, "route", question), team));
+
+    var fit = DecisionCalibration.FitTemperature(labelled.Take(300))[DecisionKind.Choice];
+
+    // Does it hold on decisions it was not fitted on?
+    var before = DecisionCalibration.Measure(labelled.Skip(300));
+    var after = DecisionCalibration.Measure(labelled.Skip(300), fit.Temperature);
+    Console.WriteLine($"right {after.Accuracy:P0}, stated {before.MeanConfidence:P0} -> {after.MeanConfidence:P0}");
+    Console.WriteLine($"calibration error {before.CalibrationError:P1} -> {after.CalibrationError:P1}");
+
+    return new DeciderOptions
+    {
+        Temperature = new Dictionary<DecisionKind, double> { [DecisionKind.Choice] = fit.Temperature },
+    };
+}
 ```
+
+`CalibrationError` is the expected calibration error over ten bands of confidence. Fit again when the model, its quantization,
+the question or the kind of data changes.
 
 ## Text you do not control
 
@@ -236,7 +272,6 @@ and neither model card names Korean among its languages. Read the model's licens
 
 - **Decisions that need arithmetic or several steps of reasoning.** A decision is read from one generated token, so the
   model cannot work anything out first. Use generation for those.
-- Fitting or evaluating calibration against your data.
 - Questions whose answers depend on each other: each question is answered on its own.
 - Throughput through more concurrent calls. Calls on one instance are safe to make at the same time and are answered one after
   another by the one server slot, so four concurrent calls take about four times one. Put the questions about one state in one
