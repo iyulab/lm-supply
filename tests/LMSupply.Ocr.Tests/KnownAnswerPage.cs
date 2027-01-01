@@ -43,6 +43,38 @@ internal static class KnownAnswerPage
         return data.ToArray();
     }
 
+    /// <summary>
+    /// Letters pressed into a grey plate lit unevenly: each shows by a faint dark edge above and a faint bright edge below, its face has
+    /// the color of the plate.
+    /// </summary>
+    public static byte[] RenderEmbossed(string[] lines)
+    {
+        const int width = 640;
+        var height = 110 * lines.Length + 60;
+        using var surface = SKSurface.Create(new SKImageInfo(width, height));
+        var canvas = surface.Canvas;
+        using var typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold) ?? SKTypeface.Default;
+        using var font = new SKFont(typeface, 60);
+        using var light = SKShader.CreateLinearGradient(
+            new SKPoint(0, 0), new SKPoint(width, height), [new SKColor(120, 120, 120), new SKColor(200, 200, 200)], SKShaderTileMode.Clamp);
+        using var plate = new SKPaint { Shader = light };
+        using var dark = new SKPaint { Color = new SKColor(0, 0, 0, 22), IsAntialias = true };
+        using var bright = new SKPaint { Color = new SKColor(255, 255, 255, 30), IsAntialias = true };
+
+        canvas.DrawRect(0, 0, width, height, plate);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var y = 90 + i * 110;
+            canvas.DrawText(lines[i], 40, y - 2, SKTextAlign.Left, font, dark);
+            canvas.DrawText(lines[i], 40, y + 2, SKTextAlign.Left, font, bright);
+            canvas.DrawText(lines[i], 40, y, SKTextAlign.Left, font, plate);
+        }
+
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
     /// <summary>The edit distance between what the page says and what was read, over the length of what it says, white space left out.</summary>
     public static double CharacterErrorRate(string said, string heard)
     {

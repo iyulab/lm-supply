@@ -6,6 +6,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **`OcrOptions.LocalContrastGain` reads embossed, engraved and stamped letters** that have the color of what they stand on. It raises local contrast before detection and recognition; 4 is a good first value, and the default 0 reads the image as it is. See "Embossed, engraved and stamped letters" in `docs/ocr.md`.
+
 ### Fixed
 
 - **An AMD GPU on Linux is used again.** llama.cpp stopped shipping its Linux ROCm build on 2026-12-18 (after b13468), and a first download or an update since then took the CPU build. A GPU backend the release has no build for is now replaced by the Vulkan build, and by the CPU build only when there is no Vulkan build either. This holds for CUDA and SYCL too. The host needs a Vulkan driver.

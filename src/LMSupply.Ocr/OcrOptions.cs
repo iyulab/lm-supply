@@ -73,6 +73,24 @@ public sealed class OcrOptions : LMSupplyOptionsBase
     /// </summary>
     public bool UsePolygon { get; set; } = true;
 
+    /// <summary>
+    /// How much to raise local contrast before detection and recognition, for letters that have the color of what they stand on
+    /// and show by their shadow alone: embossed, engraved or stamped ones. The image is turned to grey and its difference from
+    /// a blurred copy is multiplied by this number; 4 is a good first value. 0 reads the image as it is. The default models are made
+    /// for letters on documents, and the effect on those is not measured, so keep 0 there. Default is 0.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or not a finite number.</exception>
+    public float LocalContrastGain
+    {
+        get;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "LocalContrastGain must be 0 or a positive number.");
+            field = value;
+        }
+    }
+
     /// <summary>A copy of these options, for an operation that must not modify the caller's instance.</summary>
     public OcrOptions Clone() => (OcrOptions)MemberwiseClone();
 }

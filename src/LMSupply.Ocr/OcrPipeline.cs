@@ -18,6 +18,7 @@ internal sealed class OcrPipeline : IOcr
     private readonly RecognitionModelInfo _recognitionModel;
     private readonly string? _detModelPath;
     private readonly string? _recModelPath;
+    private readonly float _localContrastGain;
     private bool _disposed;
 
     private OcrPipeline(
@@ -26,7 +27,8 @@ internal sealed class OcrPipeline : IOcr
         DetectionModelInfo detectionModel,
         RecognitionModelInfo recognitionModel,
         string? detModelPath = null,
-        string? recModelPath = null)
+        string? recModelPath = null,
+        float localContrastGain = 0)
     {
         _detector = detector;
         _recognizer = recognizer;
@@ -34,6 +36,7 @@ internal sealed class OcrPipeline : IOcr
         _recognitionModel = recognitionModel;
         _detModelPath = detModelPath;
         _recModelPath = recModelPath;
+        _localContrastGain = localContrastGain;
     }
 
     /// <inheritdoc />
@@ -68,7 +71,8 @@ internal sealed class OcrPipeline : IOcr
         DetectionModelInfo detectionModel,
         RecognitionModelInfo recognitionModel,
         string? detModelPath = null,
-        string? recModelPath = null)
+        string? recModelPath = null,
+        float localContrastGain = 0)
     {
         return await Task.FromResult(new OcrPipeline(
             detector,
@@ -76,7 +80,8 @@ internal sealed class OcrPipeline : IOcr
             detectionModel,
             recognitionModel,
             detModelPath,
-            recModelPath)).ConfigureAwait(false);
+            recModelPath,
+            localContrastGain)).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -138,17 +143,24 @@ internal sealed class OcrPipeline : IOcr
     /// <inheritdoc />
     public async Task<IReadOnlyList<DetectedRegion>> DetectAsync(string imagePath, CancellationToken cancellationToken = default)
     {
-        return await _detector.DetectAsync(imagePath, cancellationToken).ConfigureAwait(false);
+        var image = await DbNetDetector.LoadImageAsync(imagePath, cancellationToken).ConfigureAwait(false);
+        return await _detector.DetectAsync(Prepare(image, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<DetectedRegion>> DetectAsync(Stream imageStream, CancellationToken cancellationToken = default)
     {
-        return await _detector.DetectAsync(imageStream, cancellationToken).ConfigureAwait(false);
+        var image = await DbNetDetector.LoadImageAsync(imageStream, cancellationToken).ConfigureAwait(false);
+        return await _detector.DetectAsync(Prepare(image, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
+
+    private RgbImage Prepare(RgbImage image, CancellationToken cancellationToken) =>
+        _localContrastGain > 0 ? LocalContrast.Raise(image, _localContrastGain, cancellationToken) : image;
 
     private async Task<OcrResult> RecognizeImageAsync(RgbImage image, CancellationToken cancellationToken)
     {
+        image = Prepare(image, cancellationToken);
+
         // Step 1: Detect text regions
         var detectedRegions = await _detector.DetectAsync(image, cancellationToken).ConfigureAwait(false);
 

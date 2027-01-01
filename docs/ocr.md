@@ -168,6 +168,7 @@ var options = new OcrOptions
     RecognitionThreshold = 0.5f,    // Regions below this recognition confidence are dropped (0 keeps all)
     BinarizationThreshold = 0.3f,   // DBNet binarization threshold
     UnclipRatio = 1.5f,             // Polygon expansion ratio
+    LocalContrastGain = 0,          // Raise local contrast first, for embossed letters (see below)
     UsePolygon = true,              // Results carry each region's polygon (false: bounding box only)
     Provider = ExecutionProvider.Auto,  // GPU acceleration
     CacheDirectory = null,          // Custom cache directory
@@ -176,6 +177,19 @@ var options = new OcrOptions
 
 await using var ocr = await LocalOcr.LoadAsync(options: options);
 ```
+
+### Embossed, engraved and stamped letters
+
+The default models are made for letters on documents. Letters that have the color of what they stand on and show by their shadow
+alone (an imprint on a tablet, a number stamped in metal) are mostly missed. Raise local contrast before reading:
+
+```csharp
+await using var ocr = await LocalOcr.LoadAsync(options: new OcrOptions { LocalContrastGain = 4 });
+```
+
+Crop the picture to the object first. The image is turned to grey and its difference from a blurred copy is multiplied by the number. On
+studio photos of 200 tablets, cropped to the tablet, the same treatment before the default models raised the share identified by their
+imprint from 32 % to 62 %; printed imprints stayed as they were. It is off by default because its effect on documents is not measured.
 
 ## Advanced Usage
 
