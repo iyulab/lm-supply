@@ -145,6 +145,44 @@ foreach (var person in await detector.DetectAsync("photo.jpg"))
 - Coordinates are pixels in the original image. The image is fed to the model with its aspect ratio kept
   and padded to a square, as MoveNet's reference preprocessing does; keypoints are not clamped to the image.
 
+**Let the model see the person large.** The single-person models read a picture of 192 or 256 pixels, so a person who
+fills a third of the frame is given to them very small. `PoseSecondLook` finds the person first and then runs the
+model once more on the square around them:
+
+```csharp
+await using var detector = await LocalDetector.LoadAsync("pose", new DetectorOptions { PoseSecondLook = true });
+var people = await detector.DetectAsync("photo.jpg");
+```
+
+In a video the previous frame already says where to look, so it costs one run per frame:
+
+```csharp
+await using var detector = await LocalDetector.LoadAsync("pose");
+
+DetectionResult? last = null;
+foreach (var frame in frames)   // byte[] per frame
+{
+    var people = last is { } person
+        ? await detector.DetectInRegionAsync(frame, person.GetPoseRegion())
+        : await detector.DetectAsync(frame);
+    last = people.Count > 0 ? people[0] : null;   // lost: look at the whole picture again
+}
+```
+
+Measured on 500 COCO val2017 photographs with one person in them (at least 10 labelled keypoints). OKS is COCO's keypoint
+similarity, 1 is perfect; the knee column counts the 549 knee angles within 10 degrees of the labelled ones.
+
+| | mean OKS | OKS above 0.75 | knee within 10 degrees |
+|---|---|---|---|
+| `pose` | 0.68 | 53% | 53% |
+| `pose`, second look | 0.83 | 83% | 70% |
+| `pose-quality` | 0.77 | 69% | 62% |
+| `pose-quality`, second look | 0.88 | 88% | 75% |
+
+`pose` looking twice beats `pose-quality` looking once, in about the same time. With the square moved by 8% of its
+side, as it is when a person moves between two frames, the numbers fall by about 0.01. `DetectInRegionAsync` works with every
+detector model; `PoseSecondLook` is for `pose` and `pose-quality`.
+
 **Measured cost** (800x533 JPEG, a laptop-class desktop CPU with `ThreadCount = 4`, best of repeated runs):
 about **5 ms** per frame end to end for `pose`, **10 ms** for `pose-quality` and **24 ms** for `pose-multi`,
 of which about 2 ms is JPEG decoding. On a machine busy with other work, capping `ThreadCount` matters more

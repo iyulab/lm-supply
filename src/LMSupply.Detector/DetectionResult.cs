@@ -22,6 +22,20 @@ public readonly record struct DetectionResult(
     public bool HasKeypoints => Keypoints is { Count: > 0 };
 
     /// <summary>
+    /// The square around a person to look at next: in the same picture, or in the next frame of a video
+    /// (<see cref="IDetectorModel.DetectInRegionAsync(byte[], BoundingBox, CancellationToken)"/>). It may reach past the border of the image.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The detection has no keypoints.</exception>
+    public BoundingBox GetPoseRegion()
+    {
+        if (!HasKeypoints)
+            throw new InvalidOperationException("A detection without keypoints has no pose region.");
+
+        var side = Math.Max(1f, 1.3f * Math.Max(Box.Width, Box.Height));
+        return BoundingBox.FromCenter(Box.CenterX, Box.CenterY, side, side);
+    }
+
+    /// <summary>
     /// Returns a string representation of the detection.
     /// </summary>
     public override string ToString() =>

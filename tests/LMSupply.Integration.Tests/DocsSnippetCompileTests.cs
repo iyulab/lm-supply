@@ -109,6 +109,7 @@ public class DocsSnippetCompileTests
         ["docs/detector.md"] = new()
         {
             ["detector"] = "IDetectorModel detector = null!;",
+            ["frames"] = "IEnumerable<byte[]> frames = [];",
             ["imageWidth"] = "int imageWidth = 640;",
             ["imageHeight"] = "int imageHeight = 480;",
             // Qualified: LMSupply.Vision exports a BoundingBox of another shape.

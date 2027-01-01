@@ -8,6 +8,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Added
 
+- **Pose models can look at the person a second time: `DetectorOptions.PoseSecondLook`.** `pose` and `pose-quality` then run once more on the square around the person. On 500 COCO photographs `pose` goes from 53% to 83% of people with OKS above 0.75, and `pose-quality` from 69% to 88%, for twice the inference time. Off by default.
+
+- **`IDetectorModel.DetectInRegionAsync` detects in one region of an image**, with coordinates of the whole image, and `DetectionResult.GetPoseRegion()` gives the region around a person: with the previous frame's region a video gets the better keypoints for one run per frame. **Breaking** for your own `IDetectorModel` implementations: add the three `DetectInRegionAsync` overloads.
+
 - **A synthesis says which characters it left out.** `SynthesisResult.UnreadCharacters` and `AudioChunk.UnreadCharacters` list the characters of the text the built-in English and Korean phonemizers have no words for (`漢字😀`). Empty when everything was read, `null` when phonemes were passed or `SynthesizerOptions.Phonemizer` is set.
 
 - **`OcrOptions.LocalContrastGain` reads embossed, engraved and stamped letters** that have the color of what they stand on. It raises local contrast before detection and recognition; 4 is a good first value, and the default 0 reads the image as it is. See "Embossed, engraved and stamped letters" in `docs/ocr.md`.

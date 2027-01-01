@@ -1,4 +1,5 @@
 using LMSupply.Detector.Models;
+using LMSupply.Vision;
 
 namespace LMSupply.Detector;
 
@@ -61,6 +62,69 @@ public interface IDetectorModel : IAsyncDisposable
     /// <returns>List of detected objects sorted by confidence (highest first).</returns>
     Task<IReadOnlyList<DetectionResult>> DetectAsync(
         byte[] imageData,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Detects objects in one region of an image file, as if the rest were not there: the region fills the model's
+    /// input, so what stands in it is seen larger. Coordinates in the results are those of the whole image.
+    /// </summary>
+    /// <remarks>
+    /// For a person followed through the frames of a video, pass <see cref="DetectionResult.GetPoseRegion"/> of the
+    /// previous frame's result: one run per frame, on the person instead of on the whole picture.
+    /// </remarks>
+    /// <param name="imagePath">Path to the image file.</param>
+    /// <param name="region">
+    /// The region, in pixels of the image. It may reach past the border; what lies outside is black. It has to touch the
+    /// image and be at most four times its longer side.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>List of detected objects sorted by confidence (highest first).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The region is empty, misses the image, or is far larger than it.</exception>
+    Task<IReadOnlyList<DetectionResult>> DetectInRegionAsync(
+        string imagePath,
+        BoundingBox region,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Detects objects in one region of an image stream, as if the rest were not there: the region fills the model's
+    /// input, so what stands in it is seen larger. Coordinates in the results are those of the whole image.
+    /// </summary>
+    /// <remarks>
+    /// For a person followed through the frames of a video, pass <see cref="DetectionResult.GetPoseRegion"/> of the
+    /// previous frame's result: one run per frame, on the person instead of on the whole picture.
+    /// </remarks>
+    /// <param name="imageStream">Stream containing image data.</param>
+    /// <param name="region">
+    /// The region, in pixels of the image. It may reach past the border; what lies outside is black. It has to touch the
+    /// image and be at most four times its longer side.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>List of detected objects sorted by confidence (highest first).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The region is empty, misses the image, or is far larger than it.</exception>
+    Task<IReadOnlyList<DetectionResult>> DetectInRegionAsync(
+        Stream imageStream,
+        BoundingBox region,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Detects objects in one region of an image, as if the rest were not there: the region fills the model's
+    /// input, so what stands in it is seen larger. Coordinates in the results are those of the whole image.
+    /// </summary>
+    /// <remarks>
+    /// For a person followed through the frames of a video, pass <see cref="DetectionResult.GetPoseRegion"/> of the
+    /// previous frame's result: one run per frame, on the person instead of on the whole picture.
+    /// </remarks>
+    /// <param name="imageData">Byte array containing image data.</param>
+    /// <param name="region">
+    /// The region, in pixels of the image. It may reach past the border; what lies outside is black. It has to touch the
+    /// image and be at most four times its longer side.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>List of detected objects sorted by confidence (highest first).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The region is empty, misses the image, or is far larger than it.</exception>
+    Task<IReadOnlyList<DetectionResult>> DetectInRegionAsync(
+        byte[] imageData,
+        BoundingBox region,
         CancellationToken cancellationToken = default);
 
     /// <summary>

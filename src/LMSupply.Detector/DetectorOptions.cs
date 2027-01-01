@@ -74,6 +74,15 @@ public sealed class DetectorOptions : LMSupplyOptionsBase
     public DetectorInputFormat? InputFormat { get; set; }
 
     /// <summary>
+    /// Gets or sets whether a single-person pose model (<c>pose</c>, <c>pose-quality</c>) looks at the person a second time:
+    /// after the first run it runs once more on the square around the person (<see cref="DetectionResult.GetPoseRegion"/>),
+    /// and the keypoints come from that run. Twice the inference time, and clearly better keypoints for a person who does
+    /// not fill the picture.
+    /// <para>Default: false. Another model refuses it with <see cref="NotSupportedException"/>.</para>
+    /// </summary>
+    public bool PoseSecondLook { get; set; }
+
+    /// <summary>
     /// Creates a copy of these options.
     /// </summary>
     public DetectorOptions Clone() => new()
@@ -90,6 +99,7 @@ public sealed class DetectorOptions : LMSupplyOptionsBase
         ClassFilter = ClassFilter is not null ? new HashSet<int>(ClassFilter) : null,
         QuantizationHint = QuantizationHint,
         OutputLayout = OutputLayout,
-        InputFormat = InputFormat
+        InputFormat = InputFormat,
+        PoseSecondLook = PoseSecondLook
     };
 }

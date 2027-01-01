@@ -185,6 +185,31 @@ public class DetectorFunctionalTests
         kp.Should().OnlyContain(k => k.Confidence >= 0f && k.Confidence <= 1f);
     }
 
+    [Theory]
+    [Trait("Axis", "Quality")]
+    [InlineData("pose")]
+    [InlineData("pose-quality")]
+    public async Task PoseSecondLook_IsTheModelRunAgainOnTheSquareAroundThePerson(string alias)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var image = await SampleImageAsync("young-man-standing-and-leaning-on-car.jpg");
+        await using var once = await LocalDetector.LoadAsync(alias, cancellationToken: ct);
+        await using var twice = await LocalDetector.LoadAsync(alias, new DetectorOptions { PoseSecondLook = true }, cancellationToken: ct);
+
+        var first = (await once.DetectAsync(image, ct)).Should().ContainSingle().Subject;
+        var byHand = (await once.DetectInRegionAsync(image, first.GetPoseRegion(), ct)).Should().ContainSingle().Subject;
+        var second = (await twice.DetectAsync(image, ct)).Should().ContainSingle().Subject;
+
+        second.Keypoints.Should().Equal(byHand.Keypoints);
+        second.Keypoints.Should().NotEqual(first.Keypoints);
+        // Same man, in the coordinates of the whole picture.
+        for (var k = 0; k < PoseSkeleton.Count; k++)
+        {
+            second.Keypoints![k].X.Should().BeApproximately(first.Keypoints![k].X, 120f);
+            second.Keypoints[k].Y.Should().BeApproximately(first.Keypoints[k].Y, 120f);
+        }
+    }
+
     [Fact]
     [Trait("Axis", "Quality")]
     public async Task PoseMulti_FindsThePlayers_EachWithABoxAndSeventeenKeypoints()

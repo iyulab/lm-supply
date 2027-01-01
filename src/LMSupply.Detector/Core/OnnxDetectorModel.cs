@@ -62,6 +62,11 @@ internal sealed class OnnxDetectorModel : IDetectorModel
         _modelInfo = DetectorModelRegistry.Default.Resolve(options.ModelId);
         _layout = options.OutputLayout ?? _modelInfo.OutputLayout;
         _inputFormat = options.InputFormat ?? _modelInfo.InputFormat;
+        if (options.PoseSecondLook && _layout is not DetectorOutputLayout.MoveNetSinglePose)
+        {
+            throw new NotSupportedException(
+                $"DetectorOptions.PoseSecondLook is for the single-person pose models (pose, pose-quality); '{options.ModelId}' is not one.");
+        }
         _platePriors = new Lazy<LpdPrior[]>(() =>
             LpdYuNetDecoder.GeneratePriors(_modelInfo.InputWidth, _modelInfo.InputHeight));
     }
@@ -80,7 +85,7 @@ internal sealed class OnnxDetectorModel : IDetectorModel
         ArgumentException.ThrowIfNullOrWhiteSpace(imagePath);
 
         var image = await ImageLoader.Instance.LoadAsync(imagePath, cancellationToken);
-        return await DetectCoreAsync(image, cancellationToken);
+        return await DetectCoreAsync(image, null, cancellationToken);
     }
 
     public async Task<IReadOnlyList<DetectionResult>> DetectAsync(
@@ -90,7 +95,7 @@ internal sealed class OnnxDetectorModel : IDetectorModel
         ArgumentNullException.ThrowIfNull(imageStream);
 
         var image = await ImageLoader.Instance.LoadAsync(imageStream, cancellationToken);
-        return await DetectCoreAsync(image, cancellationToken);
+        return await DetectCoreAsync(image, null, cancellationToken);
     }
 
     public async Task<IReadOnlyList<DetectionResult>> DetectAsync(
@@ -100,7 +105,37 @@ internal sealed class OnnxDetectorModel : IDetectorModel
         ArgumentNullException.ThrowIfNull(imageData);
 
         var image = ImageLoader.Decode(imageData);
-        return await DetectCoreAsync(image, cancellationToken);
+        return await DetectCoreAsync(image, null, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<DetectionResult>> DetectInRegionAsync(
+        string imagePath,
+        BoundingBox region,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(imagePath);
+
+        return await DetectCoreAsync(await ImageLoader.Instance.LoadAsync(imagePath, cancellationToken), region, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<DetectionResult>> DetectInRegionAsync(
+        Stream imageStream,
+        BoundingBox region,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(imageStream);
+
+        return await DetectCoreAsync(await ImageLoader.Instance.LoadAsync(imageStream, cancellationToken), region, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<DetectionResult>> DetectInRegionAsync(
+        byte[] imageData,
+        BoundingBox region,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(imageData);
+
+        return await DetectCoreAsync(ImageLoader.Decode(imageData), region, cancellationToken);
     }
 
     public async Task<IReadOnlyList<IReadOnlyList<DetectionResult>>> DetectBatchAsync(
@@ -155,6 +190,69 @@ internal sealed class OnnxDetectorModel : IDetectorModel
     }
 
     private async Task<IReadOnlyList<DetectionResult>> DetectCoreAsync(
+        RgbImage image,
+        BoundingBox? region,
+        CancellationToken cancellationToken)
+    {
+        var first = region is { } r
+            ? await RunOnRegionAsync(image, r, cancellationToken)
+            : await RunOnceAsync(image, cancellationToken);
+        if (!_options.PoseSecondLook || first.Count == 0)
+            return first;
+
+        // A second look that finds nobody says the square was wrong, not that the person is not there.
+        var second = await RunOnRegionAsync(image, first[0].GetPoseRegion(), cancellationToken);
+        return second.Count > 0 ? second : first;
+    }
+
+    private async Task<IReadOnlyList<DetectionResult>> RunOnRegionAsync(
+        RgbImage image, BoundingBox region, CancellationToken cancellationToken)
+    {
+        var (crop, x, y) = CropRegion(image, region);
+        var detections = await RunOnceAsync(crop, cancellationToken);
+        return detections.Select(d => FromRegion(d, x, y, image.Width, image.Height)).ToList();
+    }
+
+    /// <summary>
+    /// The pixels of <paramref name="region"/>, widened to whole pixels, and where its corner lies in the image. What is
+    /// outside the image is black, like the padding the pose models are fed.
+    /// </summary>
+    internal static (RgbImage Crop, int X, int Y) CropRegion(RgbImage image, BoundingBox region)
+    {
+        var limit = 4f * Math.Max(image.Width, image.Height);
+        // Written so that NaN fails too.
+        if (!(region.Width > 0 && region.Height > 0 && region.Width <= limit && region.Height <= limit
+              && region.Intersects(new BoundingBox(0, 0, image.Width, image.Height))))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(region), region, $"The region has to touch the {image.Width}x{image.Height} image and be at most four times its longer side.");
+        }
+
+        var x = (int)MathF.Floor(region.X);
+        var y = (int)MathF.Floor(region.Y);
+        var crop = new RgbImage(
+            Math.Max(1, (int)MathF.Ceiling(region.Right) - x), Math.Max(1, (int)MathF.Ceiling(region.Bottom) - y));
+
+        var left = Math.Max(0, x);
+        var right = Math.Min(image.Width, x + crop.Width);
+        for (var row = Math.Max(0, y); row < Math.Min(image.Height, y + crop.Height); row++)
+        {
+            image.GetRow(row)[(left * 3)..(right * 3)].CopyTo(crop.GetRow(row - y)[((left - x) * 3)..]);
+        }
+
+        return (crop, x, y);
+    }
+
+    /// <summary>A detection in the crop at (<paramref name="x"/>, <paramref name="y"/>), in pixels of the image.</summary>
+    internal static DetectionResult FromRegion(DetectionResult detection, int x, int y, int imageWidth, int imageHeight) =>
+        detection with
+        {
+            Box = new BoundingBox(detection.Box.X + x, detection.Box.Y + y, detection.Box.Width, detection.Box.Height)
+                .Clip(imageWidth, imageHeight),
+            Keypoints = detection.Keypoints?.Select(k => k with { X = k.X + x, Y = k.Y + y }).ToArray()
+        };
+
+    private async Task<IReadOnlyList<DetectionResult>> RunOnceAsync(
         RgbImage image,
         CancellationToken cancellationToken)
     {
