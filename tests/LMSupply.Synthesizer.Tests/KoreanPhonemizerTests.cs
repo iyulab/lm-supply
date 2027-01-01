@@ -113,18 +113,18 @@ public class KoreanPhonemizerTests
     // ── writing ─────────────────────────────────────────────────────────────────────────────────────────
 
     [Theory]
-    [InlineData("오늘 날씨가 정말 좋습니다.", "onɯl nɐlsːiɡɐ tɕʌŋmɐl tɕosːɯmnidɐ.")]
-    [InlineData("저는 한국어를 공부하고 있어요.", "tɕʌnɯn hɐnɡuɡʌɾɯl koŋbuhɐɡo isːʌjo.")]
-    // A tap between vowels, l after ㄹ; a lax consonant voiceless at a word's start and voiced after a vowel or a nasal.
-    [InlineData("우리 달리기", "uɾi tɐlliɡi")]
-    [InlineData("16", "simnjuk")]
+    [InlineData("오늘 날씨가 정말 좋습니다.", "ˈonɯɫ nˈɐɫs-iqˌɐ tɕˈʌŋmɐɫ tɕˈos-ɯmnˌidɐ.")]
+    [InlineData("저는 한국어를 공부하고 있어요.", "tɕˈʌnɯn hˈɐnquqˌʌɾɯɫ ɡˈoŋbuhˌɐqo ˈis-ʌjˌo.")]
+    // A tap between vowels, two ㄹ one l; a lax consonant voiceless at a word's start and voiced after a vowel or a nasal.
+    [InlineData("우리 달리기", "ˈuɾi tˈɐliqˌi")]
+    [InlineData("16", "sˈimnjuq")]
     public void Text_IsWrittenInTheVoicesSymbols(string text, string phonemes) =>
         Phonemizer().Phonemize(text).Should().Equal(phonemes);
 
     [Fact]
     public void EachSentence_IsItsOwnString()
     {
-        Phonemizer().Phonemize("네. 아니요?").Should().Equal("ne.", "ɐnijo?");
+        Phonemizer().Phonemize("네. 아니요?").Should().Equal("nˈe.", "ˈɐnijˌo?");
     }
 
     [Fact]

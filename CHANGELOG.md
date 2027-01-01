@@ -14,6 +14,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Changed
 
+- **Breaking by observation: the `korean` voice is much easier to understand.** The built-in phonemizer wrote symbols that were not the ones the voice was trained on. By the transcripts of Whisper Large V3 Turbo over 35 sentences, the character error rate fell from 8.0% to 1.1% for prose and from 19.0% to 6.7% for sentences with numbers, level with the same voice reading eSpeak NG's own phonemes. `SynthesisResult.Phonemes` holds other symbols than before for Korean text; nothing else needs a change.
+
 - **Breaking by observation: English and Korean voices say units, fractions, ranges and comparison signs in words.** `μ`, `㎍`, `½`, `~` and `≥` were skipped in silence, so `100 μg` was heard as `100 g`, and `5 km` was «five k m». They are now «one hundred micrograms», «five kilometers», and `1/2`, `1-2 tablets`, `≥ 18`, `37.5℃`, `10 mg/kg/day`, `€5`, `10⁻³` likewise. A slash before a number that is no fraction is said (`120/80` «one hundred twenty slash eighty»). The table and the rules are in `docs/synthesizer.md`. To have a sign read another way, write the words in the text.
 
 ### Fixed

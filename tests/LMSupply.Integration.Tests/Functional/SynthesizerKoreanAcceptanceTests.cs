@@ -16,13 +16,10 @@ namespace LMSupply.Integration.Tests.Functional;
 public sealed class SynthesizerKoreanAcceptanceTests(ITestOutputHelper output)
 {
     // Measured (Whisper "balanced", CPU), character error rate over all 165 characters with the voice's noise turned off
-    // (Noiseless), which makes a run repeat its figures exactly: 0.139 (prose 0.132, figures 0.167). With the voice's
-    // noise, runs differed: 0.109-0.176 in 5 runs (prose 0.171-0.178 in the first 3, figures 0.167-0.222). The errors
-    // that recur are a vowel after a vowel heard as one (서울은 → 서른), ㅊ after a vowel heard as ㅈ (같이 → 갈지, 이천 →
-    // 이전) and 회의 heard as other words. For comparison, the same symbols with ㅏ written a (the plain IPA letter)
-    // measured about 0.5 on the first 12 sentences (with noise). The bound leaves room for another platform's
-    // arithmetic to move a few characters.
-    private const double MaxCharacterErrorRate = 0.20;
+    // (Noiseless), which makes a run repeat its figures exactly: 0.012 (prose 0.000, figures 0.056). Written in symbols the
+    // voice was not trained on (a length mark for a tense consonant, no stress) the same sentences measured 0.139. The
+    // bound leaves room for another platform's arithmetic to move a few characters, and none for losing the notation.
+    private const double MaxCharacterErrorRate = 0.06;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

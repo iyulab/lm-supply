@@ -9,10 +9,12 @@ namespace LMSupply.Synthesizer.Core.Korean;
 /// id for.
 /// </summary>
 /// <remarks>
-/// The symbols were chosen by what the voice is heard to say (Whisper transcripts of sentences written each way), not by
-/// running eSpeak NG: ㅏ is <c>ɐ</c>; a tense consonant is its lax one with a length mark (<c>kː</c>); a lax stop or
-/// affricate is voiced between voiced sounds within a word (<c>ɡ d b dʑ</c>) and voiceless at its start; ㄹ is a tap
-/// between vowels and <c>l</c> at the end of a syllable and after another ㄹ; no stress is marked.
+/// A voice says well only what it was trained on, so the symbols follow the notation eSpeak NG writes Korean in, each kept
+/// because the voice is heard to say sentences better with it (Whisper transcripts): ㅏ is <c>ɐ</c>; a tense consonant is
+/// its lax one with a hyphen (<c>k-</c>), an aspirated one with an h (<c>kh</c>); ㄱ is <c>ɡ</c> where a word starts and
+/// <c>q</c> within it; ㄷ, ㅂ and ㅈ are voiced between voiced sounds (<c>d b dʑ</c>); ㄹ is a tap before a vowel and
+/// <c>ɫ</c> at the end of a syllable, two of them one <c>l</c>; the first syllable of a word carries the primary stress
+/// and every second one after it a secondary.
 /// </remarks>
 internal sealed class KoreanIpaWriter
 {
@@ -20,7 +22,7 @@ internal sealed class KoreanIpaWriter
     private const string Optional = ",;:.?!";
 
     // Every symbol the writer uses, but the optional marks.
-    private const string Inventory = " ɐɛʌeouɯijw kɡtdpbsɕʑhnmŋlɾʰː";
+    private const string Inventory = " ɐɛʌeouɯijw kqɡtdpbsʃɕʑhnmŋlɫɾ-ˈˌ";
 
     private readonly HashSet<char> _missingOptional = [];
 
@@ -60,11 +62,18 @@ internal sealed class KoreanIpaWriter
         {
             // What comes before this syllable's initial: nothing at the start of the word, else the previous final.
             var before = i == 0 ? (char?)null : word[i - 1].Coda;
-            var voiced = before is Syllable.None or 'ㄴ' or 'ㄹ' or 'ㅁ' or 'ㅇ';
+            var liquidNext = i + 1 < word.Count && word[i + 1].Onset == 'ㄹ';
 
-            ipa.Append(Onset(word[i].Onset, voiced, afterL: before == 'ㄹ'));
-            ipa.Append(Vowel(word[i].Vowel));
-            ipa.Append(Coda(word[i].Coda));
+            ipa.Append(Onset(word[i].Onset, before));
+
+            // The stress mark stands before the vowel itself, after the glide of a diphthong that begins with one.
+            var vowel = Vowel(word[i].Vowel);
+            var glide = vowel[0] is 'j' or 'w' ? 1 : 0;
+            ipa.Append(vowel, 0, glide);
+            if (i % 2 == 0)
+                ipa.Append(i == 0 ? 'ˈ' : 'ˌ');
+            ipa.Append(vowel, glide, vowel.Length - glide);
+            ipa.Append(Coda(word[i].Coda, liquidNext));
         }
     }
 
@@ -72,29 +81,34 @@ internal sealed class KoreanIpaWriter
     private static string NotA(string kind, char jamo) =>
         throw new InvalidOperationException($"{jamo} is not a {kind}.");
 
-    private static string Onset(char onset, bool voiced, bool afterL) => onset switch
+    private static string Onset(char onset, char? before)
     {
-        'ㄱ' => voiced ? "ɡ" : "k",
-        'ㄲ' => "kː",
-        'ㄴ' => "n",
-        'ㄷ' => voiced ? "d" : "t",
-        'ㄸ' => "tː",
-        'ㄹ' => afterL ? "l" : "ɾ",
-        'ㅁ' => "m",
-        'ㅂ' => voiced ? "b" : "p",
-        'ㅃ' => "pː",
-        'ㅅ' => "s",
-        'ㅆ' => "sː",
-        'ㅇ' => "",
-        'ㅈ' => voiced ? "dʑ" : "tɕ",
-        'ㅉ' => "tɕː",
-        'ㅊ' => "tɕʰ",
-        'ㅋ' => "kʰ",
-        'ㅌ' => "tʰ",
-        'ㅍ' => "pʰ",
-        'ㅎ' => "h",
-        _ => NotA("initial consonant", onset),
-    };
+        var afterStop = before is 'ㄱ' or 'ㄷ' or 'ㅂ';
+        var voiced = before is not null && !afterStop;
+        return onset switch
+        {
+            'ㄱ' => before is null ? "ɡ" : "q",
+            'ㄲ' => afterStop ? "k-" : "q-",
+            'ㄴ' => "n",
+            'ㄷ' => voiced ? "d" : "t",
+            'ㄸ' => "t-",
+            'ㄹ' => before == 'ㄹ' ? "" : "ɾ", // the l of the final before it is both
+            'ㅁ' => "m",
+            'ㅂ' => voiced ? "b" : "p",
+            'ㅃ' => "p-",
+            'ㅅ' => "s",
+            'ㅆ' => "s-",
+            'ㅇ' => "",
+            'ㅈ' => voiced ? "dʑ" : "tɕ",
+            'ㅉ' => "tɕ",
+            'ㅊ' => "tʃh",
+            'ㅋ' => "kh",
+            'ㅌ' => "th",
+            'ㅍ' => "ph",
+            'ㅎ' => "h",
+            _ => NotA("initial consonant", onset),
+        };
+    }
 
     private static string Vowel(char vowel) => vowel switch
     {
@@ -117,19 +131,19 @@ internal sealed class KoreanIpaWriter
         'ㅟ' => "wi",
         'ㅠ' => "ju",
         'ㅡ' => "ɯ",
-        'ㅢ' => "ɯi",
+        'ㅢ' => "ɯj",
         'ㅣ' => "i",
         _ => NotA("vowel", vowel),
     };
 
     // A pronounced syllable ends in one of seven sounds (or none).
-    private static string Coda(char coda) => coda switch
+    private static string Coda(char coda, bool liquidNext) => coda switch
     {
         Syllable.None => "",
-        'ㄱ' => "k",
+        'ㄱ' => "q",
         'ㄴ' => "n",
         'ㄷ' => "t",
-        'ㄹ' => "l",
+        'ㄹ' => liquidNext ? "l" : "ɫ",
         'ㅁ' => "m",
         'ㅂ' => "p",
         'ㅇ' => "ŋ",
