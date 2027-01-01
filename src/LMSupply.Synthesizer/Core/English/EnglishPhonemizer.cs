@@ -12,7 +12,7 @@ namespace LMSupply.Synthesizer.Core.English;
 /// It is a dictionary and rules, not a model of the language: a word with two readings gets one of them whatever the
 /// sentence («read» is always the present tense), and stress is the word's own, with the function words unstressed.
 /// </remarks>
-internal sealed class EnglishPhonemizer : IPhonemizer
+internal sealed class EnglishPhonemizer : IPhonemizer, ITextReader
 {
     private static readonly Phone[] TheBeforeVowel = Arpabet.Parse("DH IY0");
     private static readonly Phone[] ToBeforeVowel = Arpabet.Parse("T UH0");
@@ -62,16 +62,23 @@ internal sealed class EnglishPhonemizer : IPhonemizer
     }
 
     /// <summary>One string of phonemes per sentence of <paramref name="text"/>.</summary>
-    public IReadOnlyList<string> Phonemize(string text)
+    public IReadOnlyList<string> Phonemize(string text) => Read(text).Sentences;
+
+    /// <inheritdoc/>
+    public PhonemizedText Read(string text)
     {
+        var unread = new UnreadCharacters();
+        var unreadOf = new List<string>();
+        var carried = "";
         var lexicon = _lexicon.Value;
         var sentences = new List<string>();
         var words = new List<Pronunciation>();
         var ipa = new StringBuilder();
 
-        foreach (var sentence in EnglishText.Read(text))
+        foreach (var (at, sentence) in EnglishText.Read(text, unread).Index())
         {
             ipa.Clear();
+            carried = UnreadCharacters.Union([carried, unread.Sentences[at]]);
             for (var i = 0; i < sentence.Count; i++)
             {
                 if (sentence[i].Kind == SpokenKind.Pause)
@@ -95,11 +102,16 @@ internal sealed class EnglishPhonemizer : IPhonemizer
                 }
             }
 
-            if (ipa.Length > 0)
-                sentences.Add(ipa.ToString());
+            if (ipa.Length == 0)
+                continue;
+            sentences.Add(ipa.ToString());
+            unreadOf.Add(carried);
+            carried = "";
         }
 
-        return sentences;
+        if (carried.Length > 0 && unreadOf.Count > 0)
+            unreadOf[^1] = UnreadCharacters.Union([unreadOf[^1], carried]);
+        return new PhonemizedText(sentences, unreadOf);
     }
 
     // «the» and «to» change with what follows them.

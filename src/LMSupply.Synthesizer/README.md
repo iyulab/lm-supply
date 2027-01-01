@@ -44,6 +44,9 @@ Text for the Korean voice is read the same way by a built-in Korean phonemizer: 
 letters by their names, and each word by the rules of the standard pronunciation that follow from its spelling (see the
 [guide](https://github.com/iyulab/lm-supply/blob/main/docs/synthesizer.md#korean-text)).
 
+Units, fractions, ranges and signs are said in words in both languages (`100 μg`, `½`, `1-2 tablets`, `≥ 18`), and
+`SynthesisResult.UnreadCharacters` lists the characters of the text that were left out.
+
 For any other voice, set an `IPhonemizer` in `SynthesizerOptions.Phonemizer` (it replaces the built-in one for every
 voice); the model passes it the phonemes its voice declares (`ISynthesizerModel.PhonemeScheme`: the type, the phonemizer
 voice and the language).

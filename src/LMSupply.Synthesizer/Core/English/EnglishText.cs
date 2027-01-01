@@ -20,13 +20,13 @@ internal readonly record struct Spoken(SpokenKind Kind, string Text);
 
 /// <summary>
 /// Reads English text into sentences of words and pauses: what is written as digits, a symbol or an abbreviation becomes
-/// the words that say it, and what cannot be said (quotation marks, brackets, characters of other scripts) is left out.
+/// the words that say it. What has no words (a character of another script, an emoji) is left out and reported.
 /// </summary>
 /// <remarks>
 /// Handled: whole numbers and decimals, thousands separators, ordinals written with their ending (<c>21st</c>), a
 /// four-digit number from 1100 to 2099 (read in pairs, as a year is), times of day written <c>h:mm</c>, amounts in dollars,
-/// percentages, a leading minus, <c>&amp; @ + =</c>, and the abbreviations of <see cref="Abbreviations"/>. Not handled,
-/// and read as the digits and marks they are made of: dates, fractions, ranges, units, other currencies, Roman numerals.
+/// percentages, a leading minus, the abbreviations of <see cref="Abbreviations"/>, and the units, fractions, ranges and
+/// signs of <see cref="EnglishSymbols"/>. Not handled, and read as the digits and letters they are made of: dates, Roman numerals.
 /// </remarks>
 internal static class EnglishText
 {
@@ -60,23 +60,17 @@ internal static class EnglishText
     // Titles are also written without the full stop; they are recognised by their capital.
     private static readonly HashSet<string> TitlesWithoutFullStop = new(StringComparer.Ordinal) { "Mr", "Mrs", "Ms", "Dr" };
 
-    private static readonly Dictionary<char, string> SpokenSymbols = new()
-    {
-        ['&'] = "and", ['@'] = "at", ['+'] = "plus", ['='] = "equals", ['%'] = "percent",
-    };
-
     private static readonly HashSet<string> Magnitudes = new(StringComparer.Ordinal) { "thousand", "million", "billion", "trillion" };
 
     /// <summary>Splits <paramref name="text"/> into sentences. A sentence without a word is not returned.</summary>
-    public static List<List<Spoken>> Read(string text)
+    public static List<List<Spoken>> Read(string text, UnreadCharacters? unread = null)
     {
-        var reader = new Reader(Fold(text));
+        var reader = new Reader(Fold(EnglishSymbols.Expand(text)), unread ?? new UnreadCharacters());
         return reader.Read();
     }
 
     /// <summary>
-    /// Brings typographic variants to the plain characters the reader knows, and letters with a diacritic to their base
-    /// letter (<c>café</c> is looked up as <c>cafe</c>).
+    /// Brings typographic variants of punctuation to the plain characters the reader knows.
     /// </summary>
     private static string Fold(string text)
     {
@@ -102,14 +96,6 @@ internal static class EnglishText
                     break;
                 case '\r':
                     break;
-                case > '\u007F' when char.IsLetter(c):
-                    // The base letter of a decomposable letter; a letter of another script has none and is dropped.
-                    var decomposed = c.ToString().Normalize(NormalizationForm.FormD);
-                    if (char.IsAsciiLetter(decomposed[0]))
-                        folded.Append(decomposed[0]);
-                    else
-                        folded.Append(c);
-                    break;
                 default:
                     folded.Append(c);
                     break;
@@ -119,7 +105,7 @@ internal static class EnglishText
         return folded.ToString();
     }
 
-    private ref struct Reader(string text)
+    private ref struct Reader(string text, UnreadCharacters unread)
     {
         private readonly ReadOnlySpan<char> _text = text;
         private readonly List<List<Spoken>> _sentences = [];
@@ -144,6 +130,7 @@ internal static class EnglishText
             }
 
             EndSentence();
+            unread.EndText();
             return _sentences;
         }
 
@@ -198,8 +185,10 @@ internal static class EnglishText
             if (_sentence.Count > 0 && _sentence[^1] is { Kind: SpokenKind.Pause, Text: "," or ";" or ":" })
                 _sentence.RemoveAt(_sentence.Count - 1);
 
-            if (_sentence.Exists(s => s.Kind != SpokenKind.Pause))
+            var kept = _sentence.Exists(s => s.Kind != SpokenKind.Pause);
+            if (kept)
                 _sentences.Add(_sentence);
+            unread.EndSentence(kept);
             _sentence = [];
         }
 
@@ -548,8 +537,10 @@ internal static class EnglishText
                     break;
 
                 default:
-                    if (SpokenSymbols.TryGetValue(c, out var word))
-                        Say(word);
+                    if (EnglishSymbols.Name(c) is { } words)
+                        Say(words);
+                    else
+                        _at += unread.Add(_text, _at - 1) - 1;
                     break;
             }
         }

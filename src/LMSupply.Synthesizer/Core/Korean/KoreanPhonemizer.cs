@@ -13,7 +13,7 @@ namespace LMSupply.Synthesizer.Core.Korean;
 /// (tensing after a verb stem or a future ending, ㄴ inserted in a compound) and which numeral a counter takes are not
 /// known to it.
 /// </remarks>
-internal sealed class KoreanPhonemizer : IPhonemizer
+internal sealed class KoreanPhonemizer : IPhonemizer, ITextReader
 {
     private readonly KoreanIpaWriter _writer;
 
@@ -43,14 +43,21 @@ internal sealed class KoreanPhonemizer : IPhonemizer
     }
 
     /// <summary>One string of phonemes per sentence of <paramref name="text"/>.</summary>
-    public IReadOnlyList<string> Phonemize(string text)
+    public IReadOnlyList<string> Phonemize(string text) => Read(text).Sentences;
+
+    /// <inheritdoc/>
+    public PhonemizedText Read(string text)
     {
+        var unread = new UnreadCharacters();
+        var unreadOf = new List<string>();
+        var carried = "";
         var sentences = new List<string>();
         var ipa = new StringBuilder();
 
-        foreach (var sentence in KoreanText.Read(text))
+        foreach (var (at, sentence) in KoreanText.Read(text, unread).Index())
         {
             ipa.Clear();
+            carried = UnreadCharacters.Union([carried, unread.Sentences[at]]);
             foreach (var token in sentence)
             {
                 if (token.IsPause)
@@ -65,10 +72,15 @@ internal sealed class KoreanPhonemizer : IPhonemizer
                 KoreanIpaWriter.WriteWord(token.Word!, ipa);
             }
 
-            if (ipa.Length > 0)
-                sentences.Add(ipa.ToString());
+            if (ipa.Length == 0)
+                continue;
+            sentences.Add(ipa.ToString());
+            unreadOf.Add(carried);
+            carried = "";
         }
 
-        return sentences;
+        if (carried.Length > 0 && unreadOf.Count > 0)
+            unreadOf[^1] = UnreadCharacters.Union([unreadOf[^1], carried]);
+        return new PhonemizedText(sentences, unreadOf);
     }
 }

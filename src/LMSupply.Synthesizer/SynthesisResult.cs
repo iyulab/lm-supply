@@ -56,6 +56,15 @@ public sealed class SynthesisResult
     public string UnknownPhonemes { get; init; } = string.Empty;
 
     /// <summary>
+    /// Gets the characters of the text that were not read, each once, in the order they first appeared: the built-in
+    /// English and Korean phonemizers have no words for them (a letter of another script, an emoji, a rare symbol), so the
+    /// audio leaves them out. Marks that are not read aloud, such as quotation marks and brackets, are not listed. Empty
+    /// when everything was read; <see langword="null"/> when it is not known, because phonemes were given or
+    /// <see cref="SynthesizerOptions.Phonemizer"/> is set.
+    /// </summary>
+    public string? UnreadCharacters { get; init; }
+
+    /// <summary>
     /// Converts the audio samples to 16-bit PCM bytes.
     /// </summary>
     /// <returns>16-bit PCM audio data.</returns>
@@ -136,6 +145,15 @@ public sealed class AudioChunk
     /// skipped. Empty when the voice knew every phoneme.
     /// </summary>
     public string UnknownPhonemes { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets the characters of the text that were not read, each once, in the order they first appeared: the built-in
+    /// English and Korean phonemizers have no words for them (a letter of another script, an emoji, a rare symbol), so the
+    /// audio leaves them out. Marks that are not read aloud, such as quotation marks and brackets, are not listed. Empty
+    /// when everything was read; <see langword="null"/> when it is not known, because phonemes were given or
+    /// <see cref="SynthesizerOptions.Phonemizer"/> is set.
+    /// </summary>
+    public string? UnreadCharacters { get; init; }
 
     /// <summary>
     /// Gets the duration of this chunk in seconds.

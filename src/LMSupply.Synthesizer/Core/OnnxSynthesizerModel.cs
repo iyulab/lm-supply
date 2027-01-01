@@ -75,8 +75,8 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
         await EnsureInitializedAsync(cancellationToken);
 
         var sw = Stopwatch.StartNew();
-        var sentences = await PhonemizeAsync(text, cancellationToken);
-        return await SynthesizeSentencesAsync(sentences, text, options, sw, cancellationToken);
+        var (sentences, unread) = await PhonemizeAsync(text, cancellationToken);
+        return await SynthesizeSentencesAsync(sentences, unread, text, options, sw, cancellationToken);
     }
 
     public async Task<SynthesisResult> SynthesizePhonemesAsync(
@@ -87,7 +87,7 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
         ArgumentNullException.ThrowIfNull(sentences);
         await EnsureInitializedAsync(cancellationToken);
 
-        return await SynthesizeSentencesAsync(sentences, text: null, options, Stopwatch.StartNew(), cancellationToken);
+        return await SynthesizeSentencesAsync(sentences, unread: null, text: null, options, Stopwatch.StartNew(), cancellationToken);
     }
 
     public async Task SynthesizeToStreamAsync(
@@ -127,8 +127,8 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
         ArgumentNullException.ThrowIfNull(text);
         await EnsureInitializedAsync(cancellationToken);
 
-        var sentences = await PhonemizeAsync(text, cancellationToken);
-        await foreach (var chunk in StreamSentencesAsync(sentences, text, options, cancellationToken))
+        var (sentences, unread) = await PhonemizeAsync(text, cancellationToken);
+        await foreach (var chunk in StreamSentencesAsync(sentences, unread, text, options, cancellationToken))
             yield return chunk;
     }
 
@@ -140,18 +140,26 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
         ArgumentNullException.ThrowIfNull(sentences);
         await EnsureInitializedAsync(cancellationToken);
 
-        await foreach (var chunk in StreamSentencesAsync(sentences, text: null, options, cancellationToken))
+        await foreach (var chunk in StreamSentencesAsync(sentences, unread: null, text: null, options, cancellationToken))
             yield return chunk;
     }
 
     // Text becomes phonemes through the caller's phonemizer, or a built-in one: the text itself for a voice whose phonemes
     // are its text, the English or Korean phonemizer for a voice in that language. A voice with none of them gets no audio: ids made up for
-    // its text would come out as noise.
-    private async Task<IReadOnlyList<string>> PhonemizeAsync(string text, CancellationToken cancellationToken)
+    // its text would come out as noise. Which characters were not read only a phonemizer of the package says; the one that
+    // takes the characters themselves leaves that to the voice, whose unknown phonemes they are.
+    private async Task<(IReadOnlyList<string> Sentences, IReadOnlyList<string>? Unread)> PhonemizeAsync(string text, CancellationToken cancellationToken)
     {
         var phonemizer = _phonemizer!.Value;
-        return await phonemizer.PhonemizeAsync(text, _voice!.Scheme, cancellationToken)
+        if (phonemizer is ITextReader reader)
+        {
+            var read = reader.Read(text);
+            return (read.Sentences, read.Unread);
+        }
+
+        var sentences = await phonemizer.PhonemizeAsync(text, _voice!.Scheme, cancellationToken)
             ?? throw new InvalidOperationException($"{phonemizer.GetType().Name}.PhonemizeAsync returned null.");
+        return (sentences, phonemizer is CodepointPhonemizer ? [.. sentences.Select(_ => "")] : null);
     }
 
     internal static IPhonemizer ResolvePhonemizer(IPhonemizer? callers, VoiceConfig voice, string voiceName)
@@ -178,6 +186,7 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
 
     private async Task<SynthesisResult> SynthesizeSentencesAsync(
         IReadOnlyList<string> sentences,
+        IReadOnlyList<string>? unread,
         string? text,
         SynthesizeOptions? options,
         Stopwatch sw,
@@ -210,12 +219,14 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
             InferenceTimeMs = sw.Elapsed.TotalMilliseconds,
             Text = text,
             Phonemes = [.. sentences],
-            UnknownPhonemes = unknown
+            UnknownPhonemes = unknown,
+            UnreadCharacters = unread is null ? null : UnreadCharacters.Union(unread)
         };
     }
 
     private async IAsyncEnumerable<AudioChunk> StreamSentencesAsync(
         IReadOnlyList<string> sentences,
+        IReadOnlyList<string>? unread,
         string? text,
         SynthesizeOptions? options,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -237,7 +248,9 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
                 SampleRate = SampleRate,
                 Index = i,
                 IsFinal = i == encoded.Count - 1,
-                UnknownPhonemes = encoded[i].Unknown
+                UnknownPhonemes = encoded[i].Unknown,
+                // A built-in phonemizer writes only phonemes the voice has, so no sentence of its is dropped.
+                UnreadCharacters = unread is null ? null : i < unread.Count ? unread[i] : ""
             };
         }
     }

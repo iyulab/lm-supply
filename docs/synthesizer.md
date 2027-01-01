@@ -109,8 +109,10 @@ The built-in English phonemizer is used for a voice of the `espeak` type whose p
    and t, d and n keep the glide before a u («tune» `tjˈuːn`). What no rule can tell is left as American: the broad a of
    «bath» stays short.
 
-Not handled, and read as the characters they are written with: dates (`2024-01-05`, `5/1`), fractions, ranges, units
-(`5 km` is «five k m»), currencies other than the dollar, Roman numerals, and letters of other scripts (dropped).
+Units, fractions, ranges and signs are said in words, see [Units, fractions and other signs](#units-fractions-and-other-signs).
+
+Not handled, and read as the digits and letters they are written with: dates (`2024-01-05`, `5/1`) and Roman numerals in
+Latin letters. Letters of other scripts are left out and [reported](#what-was-not-read).
 Homographs are not told apart by the sentence, and names the dictionary lacks are only as good as letter-to-sound rules
 are.
 
@@ -140,16 +142,26 @@ config names none, whose language is Korean), unless `SynthesizerOptions.Phonemi
    육, «이천이심뉵»), `15000` «만오천», `1,234` with its separators, a decimal part
    (`3.14` «삼점일사»), a leading minus («마이너스») and a percent sign («퍼센트»); a number with a leading zero, or
    longer than 16 digits, is read digit by digit. Latin letters are spelled by their Korean names (`AI` «에이아이»).
-   Hanja, symbols and emoji are not said.
+   Units, fractions, ranges and signs are said in words, see
+   [Units, fractions and other signs](#units-fractions-and-other-signs). Hanja and emoji are left out and
+   [reported](#what-was-not-read).
 2. **Pronouncing each word.** Within each word, the rules of the standard pronunciation that follow from the spelling:
    a final consonant carried over to a following vowel (한국어 «한구거»), the seven final sounds and the reduction of
    clusters (읽다 «익따»), aspiration with ㅎ (축하 «추카»), palatalization (같이 «가치»), tensing after a stop (국밥
    «국빱») and after a verb stem's cluster (앉고 «안꼬»), nasal assimilation (습니다 «씀니다», 국립 «궁닙»), liquid
    assimilation (신라 «실라»), and the vowels said otherwise than written (회의 «회이», 시계 «시게»).
-3. **Writing the voice's phonemes.** The symbols are those the Korean voice is heard to say best, chosen by
-   transcribing sentences written each way, not by running eSpeak NG: ㅏ is `ɐ`, a tense consonant is the lax one with
-   a length mark (`kː`), a lax stop is voiced between voiced sounds within a word, ㄹ is a tap between vowels and `l`
-   elsewhere, and no stress is marked.
+3. **Writing the voice's phonemes.** The voice was trained on Korean as eSpeak NG writes it, so the symbols follow that
+   notation, each kept because the voice is heard to say sentences better with it: ㅏ is `ɐ`, a tense consonant is the lax
+   one with a hyphen (`k-`) and an aspirated one with an h (`kh`), ㄱ within a word is `q`, a lax ㄷ, ㅂ or ㅈ is voiced
+   between voiced sounds, ㄹ is a tap before a vowel and `ɫ` at the end of a syllable, and every second syllable of a
+   word, from the first, is stressed.
+
+**How well it is understood.** 35 sentences (10 of prose, 25 with numbers) that were not used to choose the symbols were
+spoken by the `korean` voice and transcribed by Whisper Large V3 Turbo. The character error rate was 1.1% for the prose
+and 6.7% for the sentences with numbers; the same voice reading phonemes from eSpeak NG itself had 0.0% and 6.4%. Up to
+0.148.0 the built-in phonemizer wrote other symbols and had 8.0% and 19.0%. In 64 sentences of dosage directions every
+number was heard in about nine lines of ten. A transcriber also mishears, but do not rely on the voice alone where a
+number must be heard exactly: show the text beside it.
 
 Not handled: a figure is always read with the Sino-Korean numerals, also before a counter that takes the native ones
 (`3시` is «삼시», not «세시»); what a word's pronunciation owes to its structure rather than its spelling — tensing
@@ -157,8 +169,49 @@ after the future ending (할 수 «할쑤») and in Sino-Korean compounds (갈�
 «솜니불») — and the rules across the space between words. A word in Latin letters is spelled, not read as English.
 
 The phonemizer writes only symbols the voice has; a voice that lacks one throws `NotSupportedException`, naming the
-missing symbols (the catalog's Korean voice has them all). It uses no data beyond the rules in its code and no eSpeak
-NG code, data or output.
+missing symbols (the catalog's Korean voice has them all). It is rules written for this package and contains no eSpeak NG
+code or data.
+
+## Units, fractions and other signs
+
+Both built-in phonemizers say these in words. Full-width characters, one-character units (`㎎`, `㎡`, `℃`), both code points
+of μ and the written-out fractions (`½`) are read like their plain forms.
+
+| Written | English | Korean |
+|---------|---------|--------|
+| A unit after a number: `100 μg`, `5㎖`, `37.5℃`, `10㎡` | one hundred micrograms … | 백 마이크로그램 … |
+| What it is taken per: `10 mg/kg/day` | ten milligrams per kilogram per day | 십 밀리그램 퍼 킬로그램 퍼 (day) |
+| A fraction: `1/2`, `½`, `1 1/3` | a half … one and a third | 이분의 일 … 일과 삼분의 일 |
+| A range: `1~2`, `5–10 mg`, `1-2 tablets`, `2020-2024` | one to two … | 일에서 이 … |
+| An approximation: `~5 mg` | about five milligrams | 약 오 밀리그램 |
+| A comparison with a number: `≥ 18`, `<0.05` | greater than or equal to eighteen … | 십팔 이상, 영점영오 미만 |
+| `+ ± × ÷ = ≈ & @ % ‰ °` | plus, plus or minus, times … | 플러스, 플러스마이너스, 곱하기 … |
+| An amount: `€5`, `₩5,000` (and `$5`) | five euros … | 오유로, 오천원 … |
+| A Greek letter standing alone: `TNFα` | alpha | 알파 |
+| A power: `10²`, `10⁻³` | ten squared, ten to the power of minus three | 십제곱, 십의 마이너스삼승 |
+
+A unit is recognized by its exact symbol (`5 g` is grams, `5G` is not): weights, volumes, lengths, areas, moles, °C and °F,
+calories, mmHg, hertz, decibels, watts, bytes, hours and minutes. Any other is read letter by letter.
+
+What a sign means cannot always be told from the text, so these are rules, not understanding. `n/d` is a fraction where the
+first number is the smaller, one digit long, and the second is 2–10 or 100; any other slash before a number is said as «slash»
+(`120/80`, `CYP3A4/5`). A hyphen is a range where the second number is larger and something is counted after it; in a
+telephone number, a date, a code or «Table 1-2» it is not heard.
+
+## What was not read
+
+`SynthesisResult.UnreadCharacters` (and `AudioChunk.UnreadCharacters`, for the sentence of the chunk) lists the characters
+of the text a built-in phonemizer has no words for, each once:
+
+```csharp
+var result = await synthesizer.SynthesizeAsync("물 H₂O 그리고 漢字 😀");
+if (!string.IsNullOrEmpty(result.UnreadCharacters))
+    Console.WriteLine($"Not read aloud: {result.UnreadCharacters}");   // 漢字😀
+```
+
+Marks nobody reads aloud are not listed: quotation marks, brackets, bullets, dashes, and a slash between two words. It is
+`null` when it is not known what was read, because phonemes were passed or `SynthesizerOptions.Phonemizer` is set.
+`UnknownPhonemes` is another thing: the phonemes the voice has no id for.
 
 ## Phonemes and phonemizers
 
@@ -380,6 +433,7 @@ Console.WriteLine($"Real-time Factor: {result.RealTimeFactor:F1}x");  // >1 = fa
 Console.WriteLine($"Text: {result.Text}");                              // null when phonemes were passed
 Console.WriteLine($"Phonemes: {string.Join(" | ", result.Phonemes)}");  // one string per sentence
 Console.WriteLine($"Skipped: {result.UnknownPhonemes}");                // phonemes the voice has no id for
+Console.WriteLine($"Not read: {result.UnreadCharacters}");              // characters of the text that were left out
 ```
 
 ### Audio Conversion

@@ -8,7 +8,13 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Added
 
+- **A synthesis says which characters it left out.** `SynthesisResult.UnreadCharacters` and `AudioChunk.UnreadCharacters` list the characters of the text the built-in English and Korean phonemizers have no words for (`漢字😀`). Empty when everything was read, `null` when phonemes were passed or `SynthesizerOptions.Phonemizer` is set.
+
 - **`OcrOptions.LocalContrastGain` reads embossed, engraved and stamped letters** that have the color of what they stand on. It raises local contrast before detection and recognition; 4 is a good first value, and the default 0 reads the image as it is. See "Embossed, engraved and stamped letters" in `docs/ocr.md`.
+
+### Changed
+
+- **Breaking by observation: English and Korean voices say units, fractions, ranges and comparison signs in words.** `μ`, `㎍`, `½`, `~` and `≥` were skipped in silence, so `100 μg` was heard as `100 g`, and `5 km` was «five k m». They are now «one hundred micrograms», «five kilometers», and `1/2`, `1-2 tablets`, `≥ 18`, `37.5℃`, `10 mg/kg/day`, `€5`, `10⁻³` likewise. A slash before a number that is no fraction is said (`120/80` «one hundred twenty slash eighty»). The table and the rules are in `docs/synthesizer.md`. To have a sign read another way, write the words in the text.
 
 ### Fixed
 

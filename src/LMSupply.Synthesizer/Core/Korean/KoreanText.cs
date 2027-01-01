@@ -11,7 +11,8 @@ internal readonly record struct KoreanToken(List<Syllable>? Word, char Pause)
 /// <summary>
 /// Reads Korean text into sentences of words and pauses. Hangul is read as written; figures are read as Sino-Korean
 /// numbers (일, 이, 삼 … with 십, 백, 천, 만, 억, 조), with a decimal part, a minus and a percent sign; Latin letters
-/// are read by their Korean names (AI → 에이아이). Anything else — Hanja, symbols, emoji — separates words and is not said.
+/// are read by their Korean names (AI → 에이아이); units, fractions, ranges and other symbols by <see cref="KoreanSymbols"/>.
+/// Anything else — Hanja, emoji — separates words and is reported as left out.
 /// </summary>
 /// <remarks>
 /// A number is always read with the Sino-Korean numerals, also where the native ones are said (세 시, 두 개): which
@@ -37,12 +38,13 @@ internal static class KoreanText
     private const string ClauseMarks = ",;:、，；：";
 
     /// <summary>The sentences of <paramref name="text"/>, each a list of words and pauses; empty sentences are dropped.</summary>
-    public static List<List<KoreanToken>> Read(string text)
+    public static List<List<KoreanToken>> Read(string text, UnreadCharacters? unread = null)
     {
         var sentences = new List<List<KoreanToken>>();
         var sentence = new List<KoreanToken>();
         var word = new StringBuilder();
-        text = text.Normalize(NormalizationForm.FormC);
+        unread ??= new UnreadCharacters();
+        text = KoreanSymbols.Expand(text);
 
         for (var i = 0; i < text.Length; i++)
         {
@@ -59,9 +61,9 @@ internal static class KoreanText
             {
                 word.Append(LetterNames[char.ToUpperInvariant(c) - 'A']);
             }
-            else if (c == '%')
+            else if (KoreanSymbols.Name(c) is { } name)
             {
-                word.Append("퍼센트");
+                word.Append(name);
             }
             else if (SentenceEnds.Contains(c) || ClauseMarks.Contains(c))
             {
@@ -70,18 +72,20 @@ internal static class KoreanText
                 if (sentence.Count > 0 && !sentence[^1].IsPause)
                     sentence.Add(new KoreanToken(null, Ascii(c)));
                 if (SentenceEnds.Contains(c))
-                    EndSentence(ref sentence, sentences);
+                    EndSentence(ref sentence, sentences, unread);
             }
             else
             {
                 EndWord(word, sentence);
+                i += unread.Add(text, i) - 1;
                 if (c is '\n' or '\r')
-                    EndSentence(ref sentence, sentences);
+                    EndSentence(ref sentence, sentences, unread);
             }
         }
 
         EndWord(word, sentence);
-        EndSentence(ref sentence, sentences);
+        EndSentence(ref sentence, sentences, unread);
+        unread.EndText();
         return sentences;
     }
 
@@ -105,10 +109,12 @@ internal static class KoreanText
         word.Clear();
     }
 
-    private static void EndSentence(ref List<KoreanToken> sentence, List<List<KoreanToken>> sentences)
+    private static void EndSentence(ref List<KoreanToken> sentence, List<List<KoreanToken>> sentences, UnreadCharacters unread)
     {
-        if (sentence.Exists(token => !token.IsPause))
+        var kept = sentence.Exists(token => !token.IsPause);
+        if (kept)
             sentences.Add(sentence);
+        unread.EndSentence(kept);
         sentence = [];
     }
 
