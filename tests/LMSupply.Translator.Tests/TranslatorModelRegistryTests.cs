@@ -49,7 +49,7 @@ public class TranslatorModelRegistryTests
 
         model.SourceLanguage.Should().Be("ko");
         model.TargetLanguage.Should().Be("en");
-        model.Architecture.Should().Be("MarianMT");
+        model.Architecture.Should().Be("Index-Translate");
     }
 
     [Theory]

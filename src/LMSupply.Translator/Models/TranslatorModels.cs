@@ -8,35 +8,14 @@ namespace LMSupply.Translator.Models;
 public static class TranslatorModels
 {
     /// <summary>
-    /// OPUS-MT Korean to English - Default model.
+    /// OPUS-MT Korean to English: a third of the download of <see cref="IndexTranslateKoEn"/>, on ONNX Runtime. It loses or
+    /// changes numbers and units in many sentences that hold them.
     /// Apache 2.0 license.
     /// </summary>
     public static TranslatorModelInfo OpusMtKoEn { get; } = new()
     {
         Id = "onnx-community/opus-mt-ko-en",
-        AliasName = "default",
-        DisplayName = "OPUS-MT Ko-En",
-        Architecture = "MarianMT",
-        SourceLanguage = "ko",
-        TargetLanguage = "en",
-        ParametersM = 74f,
-        SizeBytes = 445_854_852,
-        BleuScore = 35.5f,
-        MaxLength = 512,
-        VocabSize = 65000,
-        // UseAutoDiscovery = true (default), encoder/decoder files auto-discovered
-        TokenizerFile = "source.spm",
-        Description = "Korean to English translation using OPUS-MT.",
-        License = "Apache-2.0"
-    };
-
-    /// <summary>
-    /// OPUS-MT Korean to English - Alias for ko-en direction.
-    /// </summary>
-    public static TranslatorModelInfo OpusMtKoEnAlias { get; } = new()
-    {
-        Id = "onnx-community/opus-mt-ko-en",
-        AliasName = "ko-en",
+        AliasName = "opus-mt-ko-en",
         DisplayName = "OPUS-MT Ko-En",
         Architecture = "MarianMT",
         SourceLanguage = "ko",
@@ -121,6 +100,18 @@ public static class TranslatorModels
     };
 
     /// <summary>
+    /// Korean to English, the default model: Index-Translate 2B with its language pair set.
+    /// </summary>
+    public static TranslatorModelInfo Default { get; } =
+        IndexTranslate2B.With(aliasName: "default", sourceLanguage: "ko", targetLanguage: "en");
+
+    /// <summary>
+    /// Korean to English: the same model as <see cref="Default"/>.
+    /// </summary>
+    public static TranslatorModelInfo IndexTranslateKoEn { get; } =
+        IndexTranslate2B.With(aliasName: "ko-en", sourceLanguage: "ko", targetLanguage: "en");
+
+    /// <summary>
     /// English to Korean: Index-Translate 2B with its language pair set. No ONNX export of an OPUS-MT model is published
     /// for this pair.
     /// </summary>
@@ -132,11 +123,12 @@ public static class TranslatorModels
     /// </summary>
     public static IReadOnlyList<TranslatorModelInfo> All { get; } =
     [
-        OpusMtKoEn,
-        OpusMtKoEnAlias,
+        Default,
+        IndexTranslateKoEn,
         OpusMtJaEn,
         OpusMtZhEn,
         IndexTranslate2B,
-        IndexTranslateEnKo
+        IndexTranslateEnKo,
+        OpusMtKoEn
     ];
 }

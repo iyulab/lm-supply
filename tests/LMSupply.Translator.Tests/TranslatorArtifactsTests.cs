@@ -71,19 +71,19 @@ public sealed class TranslatorArtifactsTests : IDisposable
     {
         SeedListing();
 
-        var size = await LocalTranslator.GetDownloadSizeBytesAsync("default", Options(), Ct);
+        var size = await LocalTranslator.GetDownloadSizeBytesAsync("opus-mt-ko-en", Options(), Ct);
         size.Should().BeInRange(Encoder + MergedDecoder, Encoder + MergedDecoder + Supporting,
             "the quantized encoder and the unmerged decoder are not what the load takes");
-        (await LocalTranslator.GetRemainingDownloadBytesAsync("default", Options(), Ct)).Should().Be(size);
-        (await LocalTranslator.IsModelDownloadedAsync("default", Options(), Ct)).Should().BeFalse();
+        (await LocalTranslator.GetRemainingDownloadBytesAsync("opus-mt-ko-en", Options(), Ct)).Should().Be(size);
+        (await LocalTranslator.IsModelDownloadedAsync("opus-mt-ko-en", Options(), Ct)).Should().BeFalse();
 
         SeedSnapshot(encoderLength: 400);
-        (await LocalTranslator.GetRemainingDownloadBytesAsync("default", Options(), Ct)).Should().Be(Encoder, "a partial file counts in full");
-        (await LocalTranslator.IsModelDownloadedAsync("default", Options(), Ct)).Should().BeFalse();
+        (await LocalTranslator.GetRemainingDownloadBytesAsync("opus-mt-ko-en", Options(), Ct)).Should().Be(Encoder, "a partial file counts in full");
+        (await LocalTranslator.IsModelDownloadedAsync("opus-mt-ko-en", Options(), Ct)).Should().BeFalse();
 
         SeedSnapshot();
-        (await LocalTranslator.GetRemainingDownloadBytesAsync("default", Options(), Ct)).Should().Be(0);
-        (await LocalTranslator.IsModelDownloadedAsync("default", Options(), Ct)).Should().BeTrue();
+        (await LocalTranslator.GetRemainingDownloadBytesAsync("opus-mt-ko-en", Options(), Ct)).Should().Be(0);
+        (await LocalTranslator.IsModelDownloadedAsync("opus-mt-ko-en", Options(), Ct)).Should().BeTrue();
     }
 
     [Fact]
@@ -92,8 +92,8 @@ public sealed class TranslatorArtifactsTests : IDisposable
         SeedListing();
         var options = new TranslatorOptions { CacheDirectory = _cache, Provider = ExecutionProvider.Cpu };
 
-        (await LocalTranslator.GetDownloadSizeBytesAsync("default:fp32", options, Ct))
-            .Should().Be(await LocalTranslator.GetDownloadSizeBytesAsync("default", Options(), Ct));
+        (await LocalTranslator.GetDownloadSizeBytesAsync("opus-mt-ko-en:fp32", options, Ct))
+            .Should().Be(await LocalTranslator.GetDownloadSizeBytesAsync("opus-mt-ko-en", Options(), Ct));
         options.QuantizationHint.Should().BeNull("the caller's options are not modified");
     }
 
@@ -107,24 +107,24 @@ public sealed class TranslatorArtifactsTests : IDisposable
 
         using (BundledRuntime.Use(_cache + "-runtime", present: false))
         {
-            (await artifacts.IsAvailableOfflineAsync("default", Ct)).Should().BeFalse();
-            (await artifacts.GetRemainingDownloadAsync("default", Ct)).Should().Be(new RemainingDownload(0, null));
+            (await artifacts.IsAvailableOfflineAsync("opus-mt-ko-en", Ct)).Should().BeFalse();
+            (await artifacts.GetRemainingDownloadAsync("opus-mt-ko-en", Ct)).Should().Be(new RemainingDownload(0, null));
         }
 
         using (BundledRuntime.Use(_cache + "-runtime"))
         {
-            (await artifacts.IsAvailableOfflineAsync("default", Ct)).Should().BeTrue();
-            (await artifacts.GetRemainingDownloadAsync("default", Ct)).TotalBytes.Should().Be(0);
+            (await artifacts.IsAvailableOfflineAsync("opus-mt-ko-en", Ct)).Should().BeTrue();
+            (await artifacts.GetRemainingDownloadAsync("opus-mt-ko-en", Ct)).TotalBytes.Should().Be(0);
 
             // Downloads disabled: the download must be satisfied from the cache, so this proves nothing is fetched
-            await new TranslatorArtifacts(Options(offline: true)).DownloadAsync("default", cancellationToken: Ct);
+            await new TranslatorArtifacts(Options(offline: true)).DownloadAsync("opus-mt-ko-en", cancellationToken: Ct);
         }
     }
 
     [Fact]
     public async Task A_model_never_listed_into_this_cache_is_not_downloaded()
     {
-        (await LocalTranslator.IsModelDownloadedAsync("default", Options(), Ct)).Should().BeFalse();
+        (await LocalTranslator.IsModelDownloadedAsync("opus-mt-ko-en", Options(), Ct)).Should().BeFalse();
         Directory.Exists(_cache).Should().BeFalse("the check reads the cache only and writes nothing");
     }
 
@@ -135,8 +135,8 @@ public sealed class TranslatorArtifactsTests : IDisposable
         SeedSnapshot();
         var artifacts = new TranslatorArtifacts(Options());
 
-        artifacts.Delete("default").Should().BeTrue();
-        artifacts.Delete("default").Should().BeFalse("nothing is left to delete");
+        artifacts.Delete("opus-mt-ko-en").Should().BeTrue();
+        artifacts.Delete("opus-mt-ko-en").Should().BeFalse("nothing is left to delete");
 
         var local = Path.Combine(_cache + "-runtime", "local-model");
         Directory.CreateDirectory(local);

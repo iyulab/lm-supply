@@ -43,7 +43,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Loading")]
     public async Task L_WarmupAsync_CompletesWithoutError()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var act = () => model.WarmupAsync();
         await act.Should().NotThrowAsync();
@@ -53,7 +53,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Loading")]
     public async Task L_GetModelInfo_ReturnsValidInfo()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var info = model.GetModelInfo();
         info.Should().NotBeNull();
@@ -82,7 +82,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Inference")]
     public async Task I_KoreanToEnglish_BasicTranslation()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.TranslateAsync("안녕하세요, 만나서 반갑습니다.", TestContext.Current.CancellationToken);
 
@@ -95,7 +95,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Inference")]
     public async Task I_BatchTranslation_ReturnsCorrectCount()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         string[] texts = ["안녕하세요", "감사합니다", "좋은 아침입니다"];
         var results = await model.TranslateBatchAsync(texts, TestContext.Current.CancellationToken);
@@ -113,7 +113,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_KoreanGreeting_ContainsEnglishGreeting()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.TranslateAsync("안녕하세요, 만나서 반갑습니다.", TestContext.Current.CancellationToken);
 
@@ -126,7 +126,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_BatchTranslation_PreservesOrder()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         string[] texts = ["고양이", "강아지", "비행기"];
         var results = await model.TranslateBatchAsync(texts, TestContext.Current.CancellationToken);
@@ -141,7 +141,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_ShortText_ProducesNonEmptyResult()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.TranslateAsync("네", TestContext.Current.CancellationToken);
 
@@ -153,7 +153,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Quality")]
     public async Task Q_TranslationIsDeterministic()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var result1 = await model.TranslateAsync("오늘 날씨가 좋습니다.", TestContext.Current.CancellationToken);
         var result2 = await model.TranslateAsync("오늘 날씨가 좋습니다.", TestContext.Current.CancellationToken);
@@ -176,7 +176,7 @@ public class TranslatorFunctionalTests
         "Dr. Kim Min-soo, a professor at the University of Seoul Medical School and chairman of the Medical Research Council for Medical Research, warned that the study is still in its early stages.")]
     public async Task Q_KoreanToEnglish_BeamSearchMatchesReferenceOutput(string source, string expected)
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.TranslateAsync(source, TestContext.Current.CancellationToken);
 
@@ -217,7 +217,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_SpecialCharacters_DoNotCrash()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.TranslateAsync("🎉 테스트! #$%", TestContext.Current.CancellationToken);
         result.Should().NotBeNull();
@@ -228,7 +228,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_HtmlTags_HandleGracefully()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.TranslateAsync("<b>안녕하세요</b>", TestContext.Current.CancellationToken);
         result.Should().NotBeNull();
@@ -239,7 +239,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_LongText_DoesNotOOM()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         // Repeat a Korean sentence many times to create long input
         var longText = string.Join(" ", Enumerable.Repeat("오늘은 좋은 날입니다.", 100));
@@ -252,7 +252,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_NullOptions_UsesDefaults()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", options: null, cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", options: null, cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.TranslateAsync("테스트", TestContext.Current.CancellationToken);
         result.TranslatedText.Should().NotBeNullOrEmpty();
@@ -262,7 +262,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_EnglishInputToKoEnModel_StillProcesses()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         // English input to a ko→en model: should still process without crash
         var result = await model.TranslateAsync("Hello world", TestContext.Current.CancellationToken);
@@ -295,7 +295,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Loading")]
     public async Task L_ModelProperties_ArePopulated()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         model.ActiveProviders.Should().NotBeNull();
         model.RequestedProvider.Should().BeDefined();
@@ -309,7 +309,7 @@ public class TranslatorFunctionalTests
     {
         var models = LocalTranslator.GetAvailableModels().ToList();
 
-        models.Should().Contain("ko-en", "Korean→English should be registered");
+        models.Should().Contain("opus-mt-ko-en", "Korean→English should be registered");
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_HtmlTags_DoNotCrash()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var result = await model.TranslateAsync("<b>안녕하세요</b>", TestContext.Current.CancellationToken);
         result.Should().NotBeNull();
@@ -379,7 +379,7 @@ public class TranslatorFunctionalTests
     {
         var models = LocalTranslator.GetAvailableModels().ToList();
 
-        models.Should().Contain(["ko-en", "ja-en", "zh-en"]);
+        models.Should().Contain(["opus-mt-ko-en", "ja-en", "zh-en"]);
     }
 
     [Fact]
@@ -420,7 +420,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_EmptyText_ThrowsArgumentException()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var act = () => model.TranslateAsync("");
         await act.Should().ThrowAsync<ArgumentException>(
@@ -431,7 +431,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "EdgeCase")]
     public async Task E_WhitespaceOnlyText_ThrowsArgumentException()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var act = () => model.TranslateAsync("   \t\n  ");
         await act.Should().ThrowAsync<ArgumentException>(
@@ -452,7 +452,7 @@ public class TranslatorFunctionalTests
     [Trait("Axis", "Inference")]
     public async Task I_BatchTranslation_EmptyArray_ThrowsOrReturnsEmpty()
     {
-        await using var model = await LocalTranslator.LoadAsync("ko-en", cancellationToken: TestContext.Current.CancellationToken);
+        await using var model = await LocalTranslator.LoadAsync("opus-mt-ko-en", cancellationToken: TestContext.Current.CancellationToken);
 
         var results = await model.TranslateBatchAsync(Array.Empty<string>(), TestContext.Current.CancellationToken);
         results.Should().BeEmpty("empty batch should return empty result");
@@ -464,7 +464,7 @@ public class TranslatorFunctionalTests
     {
         var original = new TranslatorOptions
         {
-            ModelId = "ko-en",
+            ModelId = "opus-mt-ko-en",
             MaxLength = 256,
             BeamWidth = 6,
             UseGreedyDecoding = true,
@@ -475,7 +475,7 @@ public class TranslatorFunctionalTests
         var clone = original.Clone();
 
         // Verify values are copied
-        clone.ModelId.Should().Be("ko-en");
+        clone.ModelId.Should().Be("opus-mt-ko-en");
         clone.MaxLength.Should().Be(256);
         clone.BeamWidth.Should().Be(6);
         clone.UseGreedyDecoding.Should().BeTrue();
@@ -485,7 +485,7 @@ public class TranslatorFunctionalTests
         // Verify independence
         clone.ModelId = "ja-en";
         clone.MaxLength = 1024;
-        original.ModelId.Should().Be("ko-en", "original should not be affected by clone mutation");
+        original.ModelId.Should().Be("opus-mt-ko-en", "original should not be affected by clone mutation");
         original.MaxLength.Should().Be(256, "original should not be affected by clone mutation");
     }
 }

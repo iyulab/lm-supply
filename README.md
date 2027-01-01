@@ -525,8 +525,11 @@ The registry centers on the Gemma 4 and Qwen3 series. `gguf:auto` (and `"default
 
 | Alias | Direction | Model | Best For |
 |-------|-----------|-------|----------|
-| `default` | Korean → English | OPUS-MT | Same as `ko-en` |
-| `ko-en` | Korean → English | OPUS-MT | Korean translation |
+| `default` | Korean → English | Index-Translate 2B (1.3 GB) | Same as `ko-en` |
+| `ko-en` | Korean → English | Index-Translate 2B (1.3 GB) | Korean translation |
+| `opus-mt-ko-en` | Korean → English | OPUS-MT (~450 MB) | A smaller download; loses numbers in text that holds many |
+| `en-ko` | English → Korean | Index-Translate 2B (1.3 GB) | Translation into Korean |
+| `index-translate-2b` | Many → many | Index-Translate 2B (1.3 GB) | Other pairs; set `TargetLanguage` |
 | `ja-en` | Japanese → English | OPUS-MT | Japanese translation |
 | `zh-en` | Chinese → English | OPUS-MT | Chinese translation |
 

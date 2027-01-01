@@ -35,17 +35,23 @@ Console.WriteLine($"Source: {result.SourceLanguage} → Target: {result.TargetLa
 
 | Alias | Direction | Model | Size | BLEU | Description |
 |-------|-----------|-------|------|------|-------------|
-| `default` | Ko → En | OPUS-MT | ~300MB | 35.5 | Korean to English (default) |
-| `ko-en` | Ko → En | OPUS-MT | ~300MB | 35.5 | Korean to English |
-| `ja-en` | Ja → En | OPUS-MT | ~300MB | 32.0 | Japanese to English |
-| `zh-en` | Zh → En | OPUS-MT | ~300MB | 30.5 | Chinese to English |
-
+| `default` | Ko → En | Index-Translate 2B | 1.3 GB | — | Korean to English (default) |
+| `ko-en` | Ko → En | Index-Translate 2B | 1.3 GB | — | Korean to English, the same model as `default` |
+| `opus-mt-ko-en` | Ko → En | OPUS-MT | ~450 MB | 35.5 | Korean to English, smaller; loses numbers (see below) |
+| `ja-en` | Ja → En | OPUS-MT | ~430 MB | 32.0 | Japanese to English |
+| `zh-en` | Zh → En | OPUS-MT | ~450 MB | 30.5 | Chinese to English |
 | `en-ko` | En → Ko | Index-Translate 2B | 1.3 GB | — | English to Korean |
 | `index-translate-2b` | Many → many | Index-Translate 2B | 1.3 GB | — | Multilingual; set `TargetLanguage` |
 
 All models use the Apache-2.0 license. The OPUS-MT models are small, run on ONNX Runtime and translate one language pair each.
 Index-Translate is one multilingual model in a GGUF file and runs on llama-server, which the first load downloads. The BLEU
 figures are the OPUS-MT publisher's and do not compare the two kinds.
+
+**Numbers and units.** An OPUS-MT model loses or changes numbers in text that holds many of them, and nothing in the result
+says so. Of 641 Korean sentences with numbers from medicine permits, every number of the original was in the translation
+of 75.7% with `opus-mt-ko-en` and of 96.3% with Index-Translate 2B; of Chinese health sentences, 94.0% with `zh-en` and
+98.5% with Index-Translate 2B. That is why it is the Korean-to-English default. It is not exact either:
+where a wrong number does harm, have a person check the translation.
 
 ### Choosing the languages
 
@@ -64,7 +70,7 @@ Known codes: `ar` `bg` `cs` `da` `de` `el` `en` `es` `fa` `fi` `fil` `fr` `hi` `
 the model is not asked for a script. Any other code is refused before anything is downloaded. On a model of one pair the two options must agree
 with the pair.
 
-For a better Korean-to-English translation than `ko-en` at a larger download, load `index-translate-2b` with `TargetLanguage = "en"`.
+For Japanese or Chinese to English with fewer lost numbers than `ja-en` and `zh-en`, load `index-translate-2b` with `TargetLanguage = "en"`.
 
 What differs from the OPUS-MT models:
 
@@ -92,10 +98,12 @@ var options = new TranslatorOptions
     CacheDirectory = "/custom/cache"       // Custom model cache directory
 };
 
-var translator = await LocalTranslator.LoadAsync("ko-en", options);
+var translator = await LocalTranslator.LoadAsync("opus-mt-ko-en", options);
 ```
 
 ### Greedy vs Beam Search Decoding
+
+These options are for the OPUS-MT models.
 
 ```csharp
 // Faster but potentially lower quality
@@ -104,7 +112,7 @@ var greedyOptions = new TranslatorOptions
     UseGreedyDecoding = true  // Skip beam search for faster inference
 };
 
-var fastTranslator = await LocalTranslator.LoadAsync("ko-en", greedyOptions);
+var fastTranslator = await LocalTranslator.LoadAsync("opus-mt-ko-en", greedyOptions);
 
 // Higher quality with beam search (default)
 var qualityOptions = new TranslatorOptions
@@ -113,7 +121,7 @@ var qualityOptions = new TranslatorOptions
     LengthPenalty = 1.2f     // Slightly favor longer translations
 };
 
-var qualityTranslator = await LocalTranslator.LoadAsync("ko-en", qualityOptions);
+var qualityTranslator = await LocalTranslator.LoadAsync("opus-mt-ko-en", qualityOptions);
 ```
 
 ### Batch Translation
@@ -160,7 +168,7 @@ if (result.InferenceTimeMs.HasValue)
 // Get all available model aliases
 var models = LocalTranslator.GetAvailableModels();
 Console.WriteLine(string.Join(", ", models));
-// Output: default, ko-en, ja-en, zh-en, index-translate-2b, en-ko
+// Output: default, ko-en, ja-en, zh-en, index-translate-2b, en-ko, opus-mt-ko-en
 
 // Get detailed model information
 var allModels = LocalTranslator.GetAllModels();
@@ -224,11 +232,11 @@ if (!await artifacts.IsAvailableOfflineAsync("ko-en"))
 {
     var remaining = await artifacts.GetRemainingDownloadAsync("ko-en");   // ModelBytes, RuntimeBytes, TotalBytes
     // ... after the user agrees:
-    await artifacts.DownloadAsync("ko-en", progress);                      // the model files and the ONNX Runtime
+    await artifacts.DownloadAsync("ko-en", progress);                      // the model file and llama-server
 }
 ```
 
-For a GGUF model the runtime counted and fetched is llama-server instead.
+For an ONNX model the runtime counted and fetched is the ONNX Runtime instead.
 
 `LocalTranslator.GetDownloadSizeBytesAsync`, `GetRemainingDownloadBytesAsync`, `IsModelDownloadedAsync`, `DownloadModelAsync`
 and `DeleteModel` answer for the model files alone, as the load takes them: the GGUF file, or the encoder, decoder and tokenizer files, it
@@ -244,8 +252,8 @@ The OPUS-MT models use the encoder-decoder MarianMT architecture with:
 
 ## Performance Tips
 
-1. **Use greedy decoding for real-time applications**: Set `UseGreedyDecoding = true`
+1. **Use greedy decoding for real-time applications** (OPUS-MT models): Set `UseGreedyDecoding = true`
 2. **Batch multiple texts**: Use `TranslateBatchAsync` for throughput
-3. **Adjust beam width**: Lower `BeamWidth` (1-2) for speed, higher (4-6) for quality
+3. **Adjust beam width** (OPUS-MT models): Lower `BeamWidth` (1-2) for speed, higher (4-6) for quality
 4. **Enable GPU**: Ensure ONNX Runtime GPU package is installed
 5. **Warmup the model**: Call `WarmupAsync()` before time-critical translations

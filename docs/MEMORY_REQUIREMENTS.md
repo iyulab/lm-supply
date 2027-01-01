@@ -191,7 +191,8 @@ Piper TTS models are lightweight:
 
 | Model | Size | Est. Memory | Direction |
 |-------|------|-------------|-----------|
-| opus-mt-ko-en | ~300MB | ~600MB | KO→EN |
+| index-translate-2b (`default`, `ko-en`, `en-ko`) | 1.3 GB | ~2 GB | KO→EN, EN→KO, others |
+| opus-mt-ko-en | ~450MB | ~600MB | KO→EN |
 | opus-mt-en-zh | ~300MB | ~600MB | EN→ZH |
 | opus-mt-zh-en | ~300MB | ~600MB | ZH→EN |
 

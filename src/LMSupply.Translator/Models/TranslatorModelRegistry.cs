@@ -29,13 +29,13 @@ public sealed class TranslatorModelRegistry : ModelRegistryBase<TranslatorModelI
 
     /// <summary>
     /// Gets the auto-selected model.
-    /// Translation models are language-pair specific so auto returns the default (ko-en).
+    /// Translation models are language-pair specific so auto returns the default (Korean to English).
     /// </summary>
     protected override TranslatorModelInfo GetAutoModel()
     {
         Trace.TraceInformation("[TranslatorModelRegistry] Auto-selecting default translation model");
 
-        return TranslatorModels.OpusMtKoEn.With(aliasName: "auto");
+        return TranslatorModels.Default.With(aliasName: "auto");
     }
 
     /// <summary>

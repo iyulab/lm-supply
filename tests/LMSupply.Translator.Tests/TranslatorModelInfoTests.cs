@@ -154,7 +154,7 @@ public class TranslatorModelInfoTests
 
         // Uses onnx-community repo with pre-converted ONNX files
         model.Id.Should().Be("onnx-community/opus-mt-ko-en");
-        model.AliasName.Should().Be("default");
+        model.AliasName.Should().Be("opus-mt-ko-en");
         model.SourceLanguage.Should().Be("ko");
         model.TargetLanguage.Should().Be("en");
         model.Architecture.Should().Be("MarianMT");
@@ -170,7 +170,8 @@ public class TranslatorModelInfoTests
     [Fact]
     public void DefaultModels_All_ShouldContainKoEnModel()
     {
-        TranslatorModels.All.Should().Contain(m => m.AliasName == "ko-en");
+        TranslatorModels.All.Should().ContainSingle(m => m.AliasName == "ko-en")
+            .Which.Id.Should().Be(TranslatorModels.Default.Id, "the default translates Korean to English");
     }
 
     // "en-ko" pointed at a repository that does not exist; no load of no load of it could ever succeed..

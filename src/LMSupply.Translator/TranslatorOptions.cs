@@ -11,7 +11,7 @@ public sealed class TranslatorOptions : LMSupplyOptionsBase
     /// Gets or sets the model identifier.
     /// <para>Supports:</para>
     /// <list type="bullet">
-    /// <item>Preset aliases: "default", "ko-en", "ja-en", "zh-en", "en-ko", "index-translate-2b"</item>
+    /// <item>Preset aliases: "default", "ko-en", "ja-en", "zh-en", "en-ko", "index-translate-2b", "opus-mt-ko-en"</item>
     /// <item>HuggingFace model IDs: "Helsinki-NLP/opus-mt-ko-en"</item>
     /// <item>Local file paths: "/path/to/model.onnx", "/path/to/Index-Translate-2B.Q4_K_M.gguf"</item>
     /// </list>
