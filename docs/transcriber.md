@@ -228,9 +228,21 @@ Beam search is not offered: the decoder is greedy (or sampling, above temperatur
 A model can be sure of a sentence nobody said, typically a closing line over the music or noise after the last
 word; its no-speech probability is then near 0. `SpeechOnly = true` leaves such segments out: voice activity detection
 (Silero VAD, MIT, 2.2 MB, on the CPU, about 1-3 s for a 140 s recording) runs over the recording, and a segment is left
-out when less than half a second and less than a quarter of it is speech. `[Music]` and the like go with it. In five recordings,
+out when less than half a second and less than a quarter of it is speech, and the speech at it is also too short to say its
+text. `[Music]` and the like go with it. In five recordings of news and meetings,
 as they are, 20 dB quieter under noise, and followed by 25 s of noise, with Whisper Base, Small and Turbo, this left out
-13 of 801 segments, all of them written over music or noise. A word too quiet for the detector is lost, so compare on your own recordings. It
+13 of 801 segments, all of them written over music or noise.
+
+In a dialogue it also loses words that were said, mostly short answers such as «No.» or «Yeah.»: the detector does not hear
+all of them. In eight recordings of one speaker each from medical consultations (CC BY 4.0, 72 minutes, much of it silence), with the text a
+person wrote down to compare:
+
+| Left out | `default` | `parakeet-tdt` |
+|---|---|---|
+| segments that were said | 18 of 500 | 14 of 380 |
+| segments nobody said, or badly misheard | 26 of 59 | 5 of 24 |
+
+Where a lost «No.» matters, read `LeftOutSegments` before you rely on the filter. It
 is off by default; the detector is downloaded on the first call that asks for it (`LocalVoiceActivityDetector.DownloadAsync`
 fetches it ahead).
 

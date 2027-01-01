@@ -13,6 +13,13 @@ internal sealed class SpeechOnlyStage : IAsyncDisposable
     internal const double MinSpeechSeconds = 0.5;
     internal const double MinSpeechShare = 0.25;
 
+    // A short answer («No.») fails both: its segment is stamped longer than the word, and the detector hears only the vowel
+    // of it. So a segment also stays when the speech around it is long enough to say what it says. The detector's spans
+    // are widened by what it cuts off a word, and a letter takes about 0.06 s, a syllable block or an ideograph twice that.
+    // The text is what keeps the margin from letting back in a whole sentence written over the end of a word.
+    internal const double SpanMarginSeconds = 0.25;
+    internal const double SecondsPerLetter = 0.06;
+
     // Shorter than the detector's own default: a single short word must count as speech here.
     private static readonly VadOptions s_vadOptions = new() { MinSpeechDuration = TimeSpan.FromMilliseconds(100) };
 
@@ -39,16 +46,46 @@ internal sealed class SpeechOnlyStage : IAsyncDisposable
         if (speech is null)
             return true;
 
-        var overlap = 0.0;
-        foreach (var span in speech)
-            overlap += Math.Max(0, Math.Min(segment.End, span.End) - Math.Max(segment.Start, span.Start));
-
+        var overlap = Overlap(segment, speech, margin: 0);
         if (overlap >= MinSpeechSeconds || (overlap > 0 && overlap >= MinSpeechShare * (segment.End - segment.Start)))
+            return true;
+
+        var needed = SecondsToSay(segment.Text);
+        if (needed > 0 && !segment.IsNonSpeech && Overlap(segment, speech, SpanMarginSeconds) >= needed)
             return true;
 
         Trace.TraceInformation(
             $"[SpeechOnlyStage] Segment at {segment.Start:F2}-{segment.End:F2}s left out: {overlap:F2}s of it is speech.");
         return false;
+    }
+
+    /// <summary>Seconds of <paramref name="segment"/> inside the spans, each widened by <paramref name="margin"/> on both sides.</summary>
+    private static double Overlap(TranscriptionSegment segment, IReadOnlyList<SpeechSegment> speech, double margin)
+    {
+        var overlap = 0.0;
+        var covered = double.NegativeInfinity;
+        foreach (var span in speech)
+        {
+            // Widened spans can run into each other: count what they share once.
+            var start = Math.Max(span.Start - margin, covered);
+            var end = span.End + margin;
+            overlap += Math.Max(0, Math.Min(segment.End, end) - Math.Max(segment.Start, start));
+            covered = Math.Max(covered, end);
+        }
+
+        return overlap;
+    }
+
+    private static double SecondsToSay(string text)
+    {
+        var letters = 0;
+        foreach (var c in text)
+        {
+            if (char.IsLetterOrDigit(c))
+                letters += c is >= '\u3040' and <= '\u30FF' or >= '\u3400' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7A3' ? 2 : 1;
+        }
+
+        return letters * SecondsPerLetter;
     }
 
     private async Task<VoiceActivityDetectorModel> EnsureLoadedAsync(CancellationToken cancellationToken)

@@ -23,6 +23,32 @@ public sealed class SpeechOnlyStageTests
         SpeechOnlyStage.Keeps(segment, speech: null).Should().BeTrue("the filter was not asked for");
     }
 
+    [Theory]
+    [InlineData(292.88, 295.88, "No.", true)]                       // 0.22 s of speech in a segment stamped 3 s long
+    [InlineData(293.40, 294.10, "No.", true)]                       // stamped just past the span the detector heard
+    [InlineData(292.88, 295.88, "아니요.", true)]
+    [InlineData(292.88, 300.88, "Yeah, that sounds very good to me.", false)]   // more than can be said in that time
+    [InlineData(292.88, 300.88, "시청해주셔서 감사합니다.", false)]
+    [InlineData(292.88, 295.88, "[silence]", false)]                // a note is not an answer
+    [InlineData(292.88, 295.88, "...", false)]
+    [InlineData(296.00, 297.00, "No.", false)]                      // no speech near it
+    public void A_short_answer_stays_when_the_speech_around_it_is_long_enough_to_say_it(double start, double end, string text, bool stays)
+    {
+        SpeechSegment[] speech = [new(280.0, 282.0), new(293.12, 293.34)];
+
+        SpeechOnlyStage.Keeps(new TranscriptionSegment { Id = 0, Start = start, End = end, Text = text }, speech).Should().Be(stays);
+    }
+
+    [Fact]
+    public void Spans_that_run_into_each_other_when_widened_are_counted_once()
+    {
+        // Three clicks 0.1 s apart hold 0.09 s of sound; widened they cover 0.79 s, not 3 x 0.53 s.
+        SpeechSegment[] speech = [new(10.0, 10.03), new(10.13, 10.16), new(10.26, 10.29)];
+
+        SpeechOnlyStage.Keeps(new TranscriptionSegment { Id = 0, Start = 5, End = 15, Text = "Thank you for it all" }, speech).Should().BeFalse();
+        SpeechOnlyStage.Keeps(new TranscriptionSegment { Id = 0, Start = 5, End = 15, Text = "Thank you" }, speech).Should().BeTrue();
+    }
+
     [Fact]
     public async Task Nothing_is_detected_or_downloaded_unless_asked()
     {

@@ -12,6 +12,7 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Fixed
 
+- **`SpeechOnly` keeps most short answers.** A «No.» whose segment is stamped longer than the word was left out, because little of the segment is speech. A segment now also stays when the speech at it is long enough to say its text. In eight consultation recordings 18 of 500 spoken segments are left out instead of 46 (`default`), and 14 of 380 instead of 31 (`parakeet-tdt`); of the 59 and 24 lines nobody said, 26 instead of 36 and 5 instead of 9 are. The documentation says that short answers can still be lost.
 - **An AMD GPU on Linux is used again.** llama.cpp stopped shipping its Linux ROCm build on 2026-12-18 (after b13468), and a first download or an update since then took the CPU build. A GPU backend the release has no build for is now replaced by the Vulkan build, and by the CPU build only when there is no Vulkan build either. This holds for CUDA and SYCL too. The host needs a Vulkan driver.
 
 ### Dependencies

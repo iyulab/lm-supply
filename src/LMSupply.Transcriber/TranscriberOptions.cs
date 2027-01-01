@@ -204,8 +204,9 @@ public sealed class TranscribeOptions
     /// Gets or sets whether to leave out segments that lie where nobody speaks. A model can be sure of a sentence nobody said,
     /// typically a closing line over the music or noise after the last word; <see cref="NoSpeechThreshold"/> does not see it.
     /// Voice activity detection (Silero VAD, MIT, 2.2 MB) runs over the recording on the CPU, and a segment is left out when
-    /// less than half a second and less than a quarter of it is speech. Annotations such as <c>[Music]</c> go with it. Words said too
-    /// quietly for the detector are lost, so compare on your own recordings. The model is downloaded on first use to the same
+    /// less than half a second and less than a quarter of it is speech and the speech at it is too short to say its text.
+    /// Annotations such as <c>[Music]</c> go with it. Some words that were said are lost too: those too quiet for the detector, and in a
+    /// dialogue a part of the short answers («No.»), so look at <see cref="TranscriptionResult.LeftOutSegments"/> on your own recordings. The model is downloaded on first use to the same
     /// cache, under the same <see cref="TranscriberOptions.DisableAutoDownload"/> rule, as the transcription model;
     /// <see cref="LocalVoiceActivityDetector.DownloadAsync"/> fetches it ahead. Whisper decodes with timestamp tokens so that
     /// segments follow speech. What was left out is in <see cref="TranscriptionResult.LeftOutSegments"/>; the streaming call
