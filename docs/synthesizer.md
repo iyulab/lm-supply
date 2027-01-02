@@ -11,8 +11,9 @@ figures; most errors are unusual names spelled another way).
 
 Korean text is spoken too, through a built-in Korean phonemizer: the rules of the standard pronunciation over the
 spelling, also in pure .NET with no download (see [Korean text](#korean-text)). Spoken by the Korean voice and
-transcribed by Whisper, a set of everyday sentences and sentences with figures reads back at a character error rate of
-about 18%.
+transcribed by Whisper, sentences that were not used to tune it read back at a character error rate of 1% for prose and 7%
+for sentences full of numbers. The larger `supertonic` voice is clearer still (see
+[The multilingual voice](#the-multilingual-voice)).
 
 The Chinese voice speaks phonemes (`SynthesizePhonemesAsync`), or text through an `IPhonemizer` you set; given text
 alone it throws `NotSupportedException` — it never speaks text as noise.
