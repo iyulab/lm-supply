@@ -6,6 +6,14 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+### Added
+
+- **A synthesizer voice whose Korean is understood nearly word for word: `supertonic`** (Supertonic 3, ~401 MB, 31 languages, ten speakers, 44.1 kHz). On 64 Korean sentences full of numbers, transcribed by Whisper, the character error rate is 0.3% where `korean` has 4.2%, and every number was heard. It takes 0.2-0.6 seconds of CPU time per second of audio, `korean` 0.03. `SynthesizeOptions.Language` names the text's language and `SpeakerId` the speaker. Its licence (OpenRAIL-M) allows commercial use but rules out some uses, medical advice among them; see "The multilingual voice" in `docs/synthesizer.md`.
+
+### Fixed
+
+- **The Korean voice says 6월 and 10월 as 유월 and 시월**, not with the plain numerals.
+
 ## [0.149.0] - 2027-01-02
 
 ### Added

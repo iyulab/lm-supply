@@ -17,9 +17,14 @@ internal static partial class KoreanSymbols
     private static readonly Regex Currency = new(
         $@"(?<sign>[$€£₩￦])\ ?(?<amount>{WrittenSymbols.Number}[천만억조]*)", RegexOptions.CultureInvariant);
 
+    [GeneratedRegex(@"(?<![0-9.,/\-])(?:10|0?6)월", RegexOptions.CultureInvariant)]
+    private static partial Regex JuneOrOctober { get; }
+
     public static string Expand(string text)
     {
         text = WrittenSymbols.Fold(text);
+        // The two months whose numeral loses its final consonant.
+        text = JuneOrOctober.Replace(text, m => m.Value.StartsWith("10", StringComparison.Ordinal) ? "시월" : "유월");
         text = Comparison.Replace(text, m => m.Groups["amount"].Value + m.Groups["sign"].Value switch
         {
             ">" => " 초과",

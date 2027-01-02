@@ -156,7 +156,8 @@ public class SynthesizerModelRegistryTests
             "en/en_US/amy/medium",
             "en/en_GB/semaine/medium",
             "ko/ko_KR/kss/medium",
-            "zh/zh_CN/huayan/medium");
+            "zh/zh_CN/huayan/medium",
+            null);
     }
 
     [Fact]
@@ -281,7 +282,8 @@ public class DefaultModelsTests
     public void All_ContainsAllDefaultModels()
     {
         // Assert
-        SynthesizerModels.All.Should().HaveCount(7);
+        SynthesizerModels.All.Should().HaveCount(8);
+        SynthesizerModels.All.Should().Contain(SynthesizerModels.Supertonic);
         SynthesizerModels.All.Should().Contain(SynthesizerModels.EnUsLjSpeech);
         SynthesizerModels.All.Should().Contain(SynthesizerModels.EnUsLessac);
         SynthesizerModels.All.Should().Contain(SynthesizerModels.EnUsRyan);
@@ -300,9 +302,10 @@ public class DefaultModelsTests
             m.Id.Should().NotBeNullOrEmpty();
             m.AliasName.Should().NotBeNullOrEmpty();
             m.DisplayName.Should().NotBeNullOrEmpty();
-            m.Architecture.Should().Be("VITS");
+            m.Architecture.Should().BeOneOf("VITS", "Supertonic");
             m.Language.Should().NotBeNullOrEmpty();
-            m.VoiceName.Should().NotBeNullOrEmpty();
+            if (m.Architecture == "VITS")
+                m.VoiceName.Should().NotBeNullOrEmpty("the Piper voices share a repository");
             m.ModelFile.Should().NotBeNullOrEmpty();
             m.ConfigFile.Should().NotBeNullOrEmpty();
             m.SampleRate.Should().BeGreaterThan(0);
@@ -318,10 +321,10 @@ public class DefaultModelsTests
     }
 
     [Fact]
-    public void AllModels_UsePiperVoicesRepo()
+    public void EveryPiperVoice_IsInThePiperVoicesRepo()
     {
         // Assert
-        SynthesizerModels.All.Should().AllSatisfy(m =>
+        SynthesizerModels.All.Where(m => m.Architecture == "VITS").Should().HaveCount(7).And.AllSatisfy(m =>
         {
             m.Id.Should().Be("rhasspy/piper-voices");
         });

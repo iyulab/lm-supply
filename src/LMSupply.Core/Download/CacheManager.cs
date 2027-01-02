@@ -1062,9 +1062,9 @@ public static class CacheManager
         if (repoLower.Contains("whisper"))
             return ModelType.Transcriber;
 
-        // Synthesizer: piper, vits, tts
+        // Synthesizer: piper, vits, tts, supertonic
         if (repoLower.Contains("piper") || repoLower.Contains("vits") ||
-            repoLower.Contains("tts") || repoLower.Contains("speech"))
+            repoLower.Contains("tts") || repoLower.Contains("speech") || repoLower.Contains("supertonic"))
             return ModelType.Synthesizer;
 
         // 2. File pattern-based detection (fallback)

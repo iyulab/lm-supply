@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LMSupply.Synthesizer.Core.Supertonic;
 
 namespace LMSupply.Synthesizer.Models;
 
@@ -68,6 +69,9 @@ public sealed class SynthesizerModelRegistry : ModelRegistryBase<SynthesizerMode
 
         var parts = modelId.Split('/');
         var name = parts.Length > 1 ? parts[1] : modelId;
+
+        if (SupertonicFiles.IsModelDirectory(modelId))
+            return SynthesizerModels.Supertonic with { Id = modelId, AliasName = modelId, DisplayName = name, License = null };
 
         return new SynthesizerModelInfo
         {

@@ -4,6 +4,7 @@ using System.Text;
 using LMSupply.Inference;
 using LMSupply.Synthesizer.Core.English;
 using LMSupply.Synthesizer.Core.Korean;
+using LMSupply.Synthesizer.Core.Supertonic;
 using LMSupply.Synthesizer.Models;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -111,7 +112,7 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
         await File.WriteAllBytesAsync(outputPath, Format(result, options), cancellationToken);
     }
 
-    private static byte[] Format(SynthesisResult result, SynthesizeOptions? options) =>
+    internal static byte[] Format(SynthesisResult result, SynthesizeOptions? options) =>
         (options?.OutputFormat ?? AudioFormat.Wav) switch
         {
             AudioFormat.RawPcm16 => result.ToPcm16Bytes(),
@@ -462,7 +463,8 @@ internal sealed class OnnxSynthesizerModel : ISynthesizerModel
     internal static string CacheDirectory(SynthesizerOptions options) =>
         options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory();
 
-    private static string[] VoiceFiles(SynthesizerModelInfo modelInfo) => [modelInfo.ModelFile, modelInfo.ConfigFile];
+    private static string[] VoiceFiles(SynthesizerModelInfo modelInfo) =>
+        SupertonicFiles.Is(modelInfo) ? SupertonicFiles.All : [modelInfo.ModelFile, modelInfo.ConfigFile];
 
     private void ConfigureSessionOptions(SessionOptions options)
     {

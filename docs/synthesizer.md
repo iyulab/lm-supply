@@ -1,6 +1,6 @@
 # LMSupply.Synthesizer
 
-Text-to-speech synthesis using VITS/Piper models with ONNX Runtime.
+Text-to-speech synthesis using VITS/Piper and Supertonic models with ONNX Runtime.
 
 English text is spoken out of the box. Every voice in the catalog was trained on eSpeak NG phonemes, and for the
 English voices the package writes those phonemes itself, with a built-in English phonemizer — a pronunciation dictionary
@@ -47,7 +47,7 @@ dotnet add package LMSupply.Synthesizer
 - **The voice's own contract**: phoneme ids, inference defaults, sample rate and speaker count are read from the voice's config
 - **English and Korean text out of the box**: built-in phonemizers that write each voice's own phonemes
 - **Phoneme input and a phonemizer seam**: pass phonemes, or plug in the text-to-phoneme step a voice needs
-- **Multiple Languages**: English and Korean (text and phonemes), Chinese (phonemes, or text through your phonemizer)
+- **Multiple Languages**: English and Korean (text and phonemes), Chinese (phonemes, or text through your phonemizer), and 31 languages as text with `supertonic`
 - **Fast Inference**: Optimized ONNX models for real-time synthesis
 - **Streaming**: Generate audio sentence by sentence
 - **Multiple Formats**: WAV, raw PCM16, and float32 output
@@ -64,10 +64,49 @@ dotnet add package LMSupply.Synthesizer
 | `british` | Semaine | en-GB | 22050 Hz | ~64MB | `espeak` / `en-gb-x-rp` | British English, four speakers |
 | `korean` | KSS (medium) | ko-KR | 22050 Hz | ~63MB | `espeak` / `ko` | Korean female |
 | `chinese` | Huayan | zh-CN | 22050 Hz | ~64MB | `espeak` / `cmn` | Mandarin Chinese female |
+| `supertonic` | Supertonic 3 | 31 languages | 44100 Hz | ~401MB | `text` | Five female and five male speakers; the clearest Korean here, and several times slower than the others |
 
 The Phonemes column is what each voice's config declares (`phoneme_type` / `espeak.voice`); a loaded model reports it
 as `PhonemeScheme`. The five English voices speak text through the built-in English phonemizer and the Korean voice
-through the built-in Korean one; the Chinese voice needs phonemes or a phonemizer of yours.
+through the built-in Korean one; the Chinese voice needs phonemes or a phonemizer of yours. `supertonic` reads text itself
+(see [The multilingual voice](#the-multilingual-voice)).
+
+## The multilingual voice
+
+`supertonic` ([Supertonic 3](https://huggingface.co/Supertone/supertonic-3)) takes text in 31 languages and has ten
+speakers. Use it where being understood matters more than speed, above all for Korean.
+
+```csharp
+await using var voice = await LocalSynthesizer.LoadAsync("supertonic");
+
+var korean = await voice.SynthesizeAsync("1일 3회, 1회 30mg을 식후 30분에 복용합니다.");
+var english = await voice.SynthesizeAsync(
+    "The meeting starts at 9 and lasts 45 min.",
+    new SynthesizeOptions { Language = "en", SpeakerId = 5 });
+```
+
+- **Language**: `SynthesizeOptions.Language` names it (`"ko"`, `"en-US"`). Unset, Korean and Japanese are told by their
+  script, and anything else is read as text of no named language. Set it where you know it: units, fractions and ranges are
+  written out in words only for Korean and English. In the other languages the model reads them as it can. A language it
+  does not speak throws `NotSupportedException`. Korean and English were checked here; the others are the model card's claim.
+- **Speakers**: `SpeakerId` 0-4 are the female voices F1-F5, 5-9 the male voices M1-M5.
+- **Phonemes**: its phonemes are the text, so `SynthesizePhonemesAsync` takes sentences of text and says them without
+  writing figures or units out.
+- **Pieces**: sentences are said together up to 120 characters in Korean and 300 in other languages, and each piece is one
+  streaming chunk. The pause between two pieces is part of the first one's samples.
+- **`NoiseScale` and `NoiseWidth` do nothing** for it. The same text gives the same audio.
+
+Measured on 64 Korean sentences of the kind printed on a medicine box (amounts, ages, hours), written out in words, spoken
+on a CPU and transcribed by Whisper large-v3-turbo:
+
+| | `korean` | `supertonic` |
+|---|---|---|
+| character error rate | 4.2% | 0.3% |
+| sentences whose numbers were all heard | 94% | 100% |
+| seconds of work per second of audio (i9-13900HX) | 0.03 | 0.2-0.6 |
+
+It takes about 550 MB of memory in use. Its licence permits commercial use but not every use: read
+[License](#license) first.
 
 ## English text
 
@@ -486,11 +525,11 @@ foreach (var model in LocalSynthesizer.GetAllModels())
 ```
 
 `GetAvailableModels()` returns alias names, `auto` and the aliases you registered included. `GetAllModels()` returns the
-seven voices of the table above.
+eight voices of the table above.
 
 ### Load a Voice by Its Catalog Key
 
-The catalog's voices all live in one HuggingFace repository, `rhasspy/piper-voices`, each in a folder of its own. Their
+The catalog's Piper voices (all but `supertonic`) live in one HuggingFace repository, `rhasspy/piper-voices`, each in a folder of its own. Their
 `Id` is therefore the same, and a voice is named by its `CatalogKey`: the repository id, `:` and the voice's folder
 (`VoiceName`).
 
@@ -617,5 +656,11 @@ before shipping a voice:
 | `british` | CC BY-NC-SA 4.0 |
 | `korean` | CC BY-NC-SA 4.0 |
 | `chinese` | Unknown |
+| `supertonic` | OpenRAIL-M: commercial use is allowed, the uses in its Attachment A are not |
+
+Attachment A of the `supertonic` licence rules out, among others, impersonating someone without their consent, spreading
+generated content without saying that a machine made it, and **providing medical advice and interpreting medical results**.
+You have to pass these restrictions on to your users. Whether your use is one of them is for you to settle:
+[the licence](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE).
 
 Until 0.88.0 every voice was labelled MIT, which was the engine's license, not the voice's.

@@ -369,7 +369,8 @@ English and Korean text are spoken out of the box: the package turns them into t
 with a built-in English phonemizer (a pronunciation dictionary and letter-to-sound rules) and a built-in Korean one (the
 standard pronunciation's rules over the spelling), offline, with no extra download. The Chinese voice speaks phonemes,
 or text through an `IPhonemizer` you supply; given text alone it throws `NotSupportedException` rather than producing
-noise.
+noise. `supertonic` reads text in 31 languages itself (`SynthesizeOptions.Language`) and is the clearest voice for Korean, at
+several times the computing time.
 
 ```csharp
 using LMSupply.Synthesizer;
@@ -564,6 +565,7 @@ measured. A dash means the model's authors published no such figure.
 | `british` | Semaine | en-GB | 22050 Hz | CC BY-NC-SA 4.0 |
 | `korean` | KSS | ko-KR | 22050 Hz | CC BY-NC-SA 4.0 |
 | `chinese` | Huayan | zh-CN | 22050 Hz | Unknown |
+| `supertonic` | Supertonic 3, ten speakers | 31 languages | 44100 Hz | OpenRAIL-M (commercial use allowed; some uses, medical advice among them, are not) |
 
 Piper's code is MIT; each voice carries the license of its recordings (`SynthesizerModelInfo.License`), and most are
 non-commercial. `default` is the one voice an application may ship without a license review.

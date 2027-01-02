@@ -26,7 +26,7 @@ public class LocalSynthesizerTests
         var models = LocalSynthesizer.GetAllModels().ToList();
 
         // Assert
-        models.Select(m => m.AliasName).Should().Equal("default", "lessac", "ryan", "amy", "british", "korean", "chinese");
+        models.Select(m => m.AliasName).Should().Equal("default", "lessac", "ryan", "amy", "british", "korean", "chinese", "supertonic");
         models.Should().AllSatisfy(m =>
         {
             m.Id.Should().NotBeNullOrEmpty();

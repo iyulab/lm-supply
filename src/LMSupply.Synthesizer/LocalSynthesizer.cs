@@ -1,4 +1,5 @@
 using LMSupply.Synthesizer.Core;
+using LMSupply.Synthesizer.Core.Supertonic;
 using LMSupply.Synthesizer.Models;
 using LMSupply.Download;
 using LMSupply.Exceptions;
@@ -9,7 +10,7 @@ namespace LMSupply.Synthesizer;
 /// Main entry point for loading and using text-to-speech synthesis models.
 /// </summary>
 /// <remarks>
-/// A voice is run by the contract its config declares. Text for an English or Korean voice is turned into its phonemes by
+/// A voice is run by the contract its config declares. <c>supertonic</c> reads text itself, in 31 languages. Text for an English or Korean voice is turned into its phonemes by
 /// the package's built-in phonemizer for that language; for a voice in another language it needs a caller's
 /// <see cref="SynthesizerOptions.Phonemizer"/>, and throws <see cref="NotSupportedException"/> without one. Phonemes
 /// (<see cref="ISynthesizerModel.SynthesizePhonemesAsync"/>) work for every voice. See the package README.
@@ -57,7 +58,9 @@ public static class LocalSynthesizer
         options.ModelId = baseId;
         options.QuantizationHint ??= qualifier;
 
-        var synthesizer = new OnnxSynthesizerModel(options, progress);
+        ISynthesizerModel synthesizer = SupertonicFiles.Is(SynthesizerModelRegistry.Default.Resolve(baseId))
+            ? new SupertonicSynthesizerModel(options, progress)
+            : new OnnxSynthesizerModel(options, progress);
 
         // Eagerly initialize and warm up the model
         await synthesizer.WarmupAsync(cancellationToken);

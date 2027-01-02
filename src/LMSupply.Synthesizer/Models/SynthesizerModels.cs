@@ -1,3 +1,5 @@
+using LMSupply.Synthesizer.Core.Supertonic;
+
 namespace LMSupply.Synthesizer.Models;
 
 /// <summary>
@@ -161,6 +163,26 @@ public static class SynthesizerModels
     };
 
     /// <summary>
+    /// Supertonic 3 - ten speakers, 31 languages (<see cref="SynthesizeOptions.Language"/>).
+    /// Licence: OpenRAIL-M (commercial use allowed; its Attachment A lists uses that are not), ~401MB.
+    /// </summary>
+    public static SynthesizerModelInfo Supertonic { get; } = new()
+    {
+        Id = "Supertone/supertonic-3",
+        AliasName = "supertonic",
+        DisplayName = "Supertonic 3",
+        Architecture = SupertonicFiles.Architecture,
+        Language = "multilingual",
+        NumSpeakers = 10,
+        SampleRate = 44100,
+        ModelFile = SupertonicFiles.VectorEstimator,
+        ConfigFile = SupertonicFiles.Config,
+        SizeBytes = 401_276_744,
+        Description = "Multilingual voice with five female and five male speakers; the clearest Korean of the catalog.",
+        License = "OpenRAIL-M"
+    };
+
+    /// <summary>
     /// Gets all default models.
     /// </summary>
     public static IReadOnlyList<SynthesizerModelInfo> All { get; } =
@@ -171,6 +193,7 @@ public static class SynthesizerModels
         EnUsAmy,
         EnGbSemaine,
         KoKr,
-        ZhCn
+        ZhCn,
+        Supertonic
     ];
 }

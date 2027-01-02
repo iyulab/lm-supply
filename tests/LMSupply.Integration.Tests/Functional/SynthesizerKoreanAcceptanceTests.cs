@@ -5,8 +5,8 @@ using LMSupply.Transcriber;
 namespace LMSupply.Integration.Tests.Functional;
 
 /// <summary>
-/// The built-in Korean phonemizer, judged by ear: plain text goes in, the catalog's Korean voice speaks it with no
-/// phonemizer set, Whisper transcribes the audio, and the character error rate against the text is the measure (Korean
+/// The Korean of the catalog's voices, judged by ear: plain text goes in, the voice speaks it with no phonemizer set (the
+/// Korean voice through the built-in one, the multilingual voice from the text itself), Whisper transcribes the audio, and the character error rate against the text is the measure (Korean
 /// spacing varies too much between writers for a word error rate). A voice or the transcriber that is not in the local
 /// model cache is skipped, not downloaded.
 /// </summary>
@@ -44,11 +44,13 @@ public sealed class SynthesizerKoreanAcceptanceTests(ITestOutputHelper output)
         ("numbers", "회의실은 3층에 있습니다."),
     ];
 
-    [Fact]
-    public async Task TextSpokenByTheKoreanVoice_WhisperHears()
+    [Theory]
+    [InlineData("korean")]
+    [InlineData("supertonic")]
+    public async Task KoreanTextSpokenByAVoice_WhisperHears(string voice)
     {
         await using var synthesizer = await LoadCachedAsync(
-            () => LocalSynthesizer.LoadAsync("korean", new SynthesizerOptions { DisableAutoDownload = true }, cancellationToken: Ct));
+            () => LocalSynthesizer.LoadAsync(voice, new SynthesizerOptions { DisableAutoDownload = true }, cancellationToken: Ct));
         await using var transcriber = await LoadCachedAsync(
             () => LocalTranscriber.LoadAsync("balanced", new TranscriberOptions { DisableAutoDownload = true }, cancellationToken: Ct));
 
@@ -56,7 +58,7 @@ public sealed class SynthesizerKoreanAcceptanceTests(ITestOutputHelper output)
         foreach (var (set, text) in Sentences)
         {
             var audio = await synthesizer.SynthesizeAsync(text, Noiseless, Ct);
-            audio.UnknownPhonemes.Should().BeEmpty("the built-in phonemizer writes only symbols the voice has");
+            audio.UnknownPhonemes.Should().BeEmpty("nothing in these sentences is strange to the voice");
 
             var heard = await transcriber.TranscribeAsync(audio.ToWavBytes(), new TranscribeOptions { Language = "ko" }, Ct);
             var said = Characters(text);

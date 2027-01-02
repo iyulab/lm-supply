@@ -89,6 +89,54 @@ internal static class KoreanText
         return sentences;
     }
 
+    /// <summary>
+    /// <paramref name="text"/> with its figures, symbols and abbreviations in capitals written out in Hangul, for a voice
+    /// that takes text and not phonemes. Everything else stays as it is, words in Latin letters included.
+    /// </summary>
+    public static string Spell(string text)
+    {
+        text = KoreanSymbols.Expand(text);
+        var spelled = new StringBuilder(text.Length * 2);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (char.IsAsciiDigit(c) || (c == '-' && i + 1 < text.Length && char.IsAsciiDigit(text[i + 1]) && (i == 0 || !char.IsLetterOrDigit(text[i - 1]))))
+            {
+                i = ReadNumber(text, i, spelled, asWritten: true) - 1;
+            }
+            else if (c == '-' && i > 0 && i + 1 < text.Length && char.IsAsciiDigit(text[i - 1]) && char.IsAsciiDigit(text[i + 1]))
+            {
+                // The hyphens of a telephone number or a code are heard as the gap between its groups.
+                spelled.Append(' ');
+            }
+            else if (char.IsAsciiLetterUpper(c) && (i == 0 || !char.IsAsciiLetter(text[i - 1])))
+            {
+                var end = i;
+                while (end < text.Length && char.IsAsciiLetterUpper(text[end]))
+                    end++;
+                if (end < text.Length && char.IsAsciiLetterLower(text[end]))
+                {
+                    spelled.Append(c);
+                    continue;
+                }
+
+                for (; i < end; i++)
+                    spelled.Append(LetterNames[text[i] - 'A']);
+                i--;
+            }
+            else if (KoreanSymbols.Name(c) is { } name)
+            {
+                spelled.Append(name);
+            }
+            else
+            {
+                spelled.Append(c);
+            }
+        }
+
+        return spelled.ToString();
+    }
+
     private static char Ascii(char mark) => mark switch
     {
         '…' or '。' => '.',
@@ -119,8 +167,9 @@ internal static class KoreanText
     }
 
     // Reads the number at text[start] (a figure, or a minus before one) into word; returns where it ends. Commas between
-    // groups of three digits are part of it, a point followed by a digit starts its decimal part.
-    private static int ReadNumber(string text, int start, StringBuilder word)
+    // groups of three digits are part of it, a point followed by a digit starts its decimal part. asWritten keeps the spelling
+    // of a numeral where it is said otherwise.
+    private static int ReadNumber(string text, int start, StringBuilder word, bool asWritten = false)
     {
         var i = start;
         if (text[i] == '-')
@@ -140,7 +189,7 @@ internal static class KoreanText
                 break;
         }
 
-        AppendWhole(whole.ToString(), word);
+        AppendWhole(whole.ToString(), word, asWritten);
 
         if (i + 1 < text.Length && text[i] == '.' && char.IsAsciiDigit(text[i + 1]))
         {
@@ -157,7 +206,7 @@ internal static class KoreanText
         && char.IsAsciiDigit(text[at]) && char.IsAsciiDigit(text[at + 1]) && char.IsAsciiDigit(text[at + 2])
         && (at + 3 == text.Length || !char.IsAsciiDigit(text[at + 3]));
 
-    private static void AppendWhole(string digits, StringBuilder word)
+    private static void AppendWhole(string digits, StringBuilder word, bool asWritten)
     {
         // A leading zero (a code, a phone number) or a number too long to name is read digit by digit.
         if ((digits.Length > 1 && digits[0] == '0') || digits.Length > MaxCardinalDigits)
@@ -183,12 +232,12 @@ internal static class KoreanText
 
             // 만 alone, not 일만; 일억 and 일조 keep their 일.
             if (!(group == 1 && myriad == 1))
-                AppendBelowMyriad(group, word);
+                AppendBelowMyriad(group, word, asWritten);
             word.Append(Myriads[myriad]);
         }
     }
 
-    private static void AppendBelowMyriad(int value, StringBuilder word)
+    private static void AppendBelowMyriad(int value, StringBuilder word, bool asWritten)
     {
         for (var place = 3; place >= 0; place--)
         {
@@ -198,7 +247,7 @@ internal static class KoreanText
 
             // 십, 백, 천 alone, not 일십; a one is said only as the last digit. A last 육 after a final consonant takes the ㄴ
             // the standard pronunciation inserts there (십육 is said 심뉵), written so the rules nasalize what comes before.
-            if (digit == 6 && place == 0 && word.Length > 0 && Syllable.IsSyllable(word[^1]) && Syllable.Of(word[^1]).Coda != Syllable.None)
+            if (!asWritten && digit == 6 && place == 0 && word.Length > 0 && Syllable.IsSyllable(word[^1]) && Syllable.Of(word[^1]).Coda != Syllable.None)
                 word.Append('뉵');
             else if (digit > 1 || place == 0)
                 word.Append(Digits[digit]);

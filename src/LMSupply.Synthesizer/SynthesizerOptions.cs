@@ -72,6 +72,16 @@ public sealed class SynthesizeOptions
     public int SpeakerId { get; set; }
 
     /// <summary>
+    /// Gets or sets the language of the text for a voice that speaks several (<c>supertonic</c>): a code such as
+    /// <c>"ko"</c> or <c>"en"</c>, with or without a region. A voice of one language ignores it. When unset, Korean and
+    /// Japanese are told by their script and anything else is read as text of no named language; name it where you know it,
+    /// for the reading of figures and units depends on it. A language the voice does not speak throws
+    /// <see cref="NotSupportedException"/>.
+    /// <para>Default: null</para>
+    /// </summary>
+    public string? Language { get; set; }
+
+    /// <summary>
     /// Gets or sets the noise scale for variability.
     /// Higher values produce more expressive speech.
     /// <para>Default: null — the voice's own default (its config's <c>noise_scale</c>)</para>
