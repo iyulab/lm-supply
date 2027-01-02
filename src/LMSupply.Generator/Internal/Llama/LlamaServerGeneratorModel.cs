@@ -29,6 +29,9 @@ internal sealed partial class LlamaServerGeneratorModel : IGeneratorModel, IDiag
     private readonly int _effectiveContextLength;
     private readonly LoadSizing _sizing;
 
+    /// <summary>The server lease as it is now, for tests.</summary>
+    internal ServerLease CurrentLease => _lease.Current;
+
     public void SetDiagnostics(SelectionDiagnostics diagnostics) => _diagnostics = diagnostics;
     private bool _disposed;
 

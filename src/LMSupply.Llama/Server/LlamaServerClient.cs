@@ -19,6 +19,7 @@ public sealed partial class LlamaServerClient : IDisposable
     private readonly string? _apiKey;
     private readonly TimeSpan? _requestTimeout;
     private Func<ServerState>? _serverState;
+    private Action? _onComputeFailure;
 
     /// <summary>The wire options every request and response uses (snake_case, nulls omitted, source-generated metadata).</summary>
     internal static readonly JsonSerializerOptions JsonOptions = new()
@@ -83,6 +84,7 @@ public sealed partial class LlamaServerClient : IDisposable
         _ownsHttpClient = false;
         _requestTimeout = ValidateRequestTimeout(requestTimeout);
         _serverState = owner._serverState;
+        _onComputeFailure = owner._onComputeFailure;
     }
 
     /// <summary>
@@ -165,10 +167,19 @@ public sealed partial class LlamaServerClient : IDisposable
     /// transport failure. Views made afterwards share it.
     /// </summary>
     internal void AttachServer(LlamaServerProcess server) =>
-        AttachServerState(() => new ServerState(server.IsRunning, server.ExitCode, server.RecentLog));
+        AttachServerState(
+            () => new ServerState(server.IsRunning, server.ExitCode, server.RecentLog),
+            server.MarkFailedToCompute);
 
-    /// <summary>The seam behind <see cref="AttachServer"/>: reads the server's state when a request fails.</summary>
-    internal void AttachServerState(Func<ServerState> state) => _serverState = state;
+    /// <summary>
+    /// The seam behind <see cref="AttachServer"/>: reads the server's state when a request fails, and is told when the
+    /// server could not compute one.
+    /// </summary>
+    internal void AttachServerState(Func<ServerState> state, Action? onComputeFailure = null)
+    {
+        _serverState = state;
+        _onComputeFailure = onComputeFailure;
+    }
 
     /// <summary>What a failed request needs to know about its server.</summary>
     internal readonly record struct ServerState(bool IsRunning, int? ExitCode, string RecentLog);
@@ -180,6 +191,9 @@ public sealed partial class LlamaServerClient : IDisposable
     /// </summary>
     private async Task<Exception?> TranslateFailureAsync(Exception failure)
     {
+        if (failure is InferenceBackendException backend && IsComputeFailure(backend))
+            _onComputeFailure?.Invoke();
+
         if (_serverState is not { } read || failure is not (HttpRequestException or IOException))
             return null;
 

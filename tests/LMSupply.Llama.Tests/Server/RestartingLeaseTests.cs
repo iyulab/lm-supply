@@ -65,6 +65,41 @@ public class RestartingLeaseTests
     }
 
     [Fact]
+    public async Task A_dead_lease_is_released_before_the_new_one_is_taken()
+    {
+        // A server that is up but cannot compute holds the memory the new one needs.
+        var first = new FakeLease(1) { Alive = false };
+        var releasedFirst = false;
+        var holder = new RestartingLease<FakeLease>(
+            first,
+            _ =>
+            {
+                releasedFirst = first.Disposed;
+                return Task.FromResult(new FakeLease(2));
+            },
+            l => l.Alive, _ => "", "test");
+
+        await holder.GetAsync(TestContext.Current.CancellationToken);
+
+        releasedFirst.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_replacement_that_fails_is_tried_again_on_the_next_call()
+    {
+        var attempts = 0;
+        var holder = new RestartingLease<FakeLease>(
+            new FakeLease(1) { Alive = false },
+            _ => ++attempts == 1 ? Task.FromException<FakeLease>(new IOException("no memory")) : Task.FromResult(new FakeLease(2)),
+            l => l.Alive, _ => "", "test");
+
+        var failing = () => holder.GetAsync(TestContext.Current.CancellationToken).AsTask();
+        await failing.Should().ThrowAsync<IOException>();
+
+        (await holder.GetAsync(TestContext.Current.CancellationToken)).Id.Should().Be(2);
+    }
+
+    [Fact]
     public async Task Concurrent_callers_replace_a_dead_lease_once()
     {
         var first = new FakeLease(1);

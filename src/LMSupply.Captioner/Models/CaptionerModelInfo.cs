@@ -1,3 +1,4 @@
+using LMSupply.Core.Download;
 using LMSupply.Vision;
 
 namespace LMSupply.Captioner.Models;
@@ -80,6 +81,12 @@ public record CaptionerModelInfo(
     /// are the full-precision names, not necessarily what is downloaded.
     /// </summary>
     public bool HasQuantizationVariants { get; init; }
+
+    /// <summary>
+    /// Variants the repository publishes that ONNX Runtime refuses to open, whatever the provider. A load never picks one by
+    /// itself and refuses one named by <see cref="LMSupplyOptionsBase.QuantizationHint"/>, before anything is downloaded.
+    /// </summary>
+    public IReadOnlyList<Quantization> UnloadableVariants { get; init; } = [];
 }
 
 /// <summary>

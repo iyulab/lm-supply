@@ -37,13 +37,14 @@ var fromStream = await captioner.CaptionAsync(stream);
 
 | Alias | Model | Download | Description |
 |-------|-------|----------|-------------|
-| `default` (also `basic`, `auto`) | Florence-2 base (MIT) | ~275 MB int8 · ~545 MB fp16 · ~1.1 GB fp32 | Names the main subjects of everyday photos; brief, detailed or paragraph captions |
+| `default` (also `basic`, `auto`) | Florence-2 base (MIT) | ~275 MB int8 · ~1.1 GB fp32 | Names the main subjects of everyday photos; brief, detailed or paragraph captions |
 | `entry` | ViT-GPT2 (Apache-2.0) | ~960 MB | One-sentence captions; tends to name a familiar scene rather than the subject |
 
 `default` was ViT-GPT2 before 0.104.0; load `entry` (or `Xenova/vit-gpt2-image-captioning`) to keep it.
 
 Florence-2 is published in quantized variants. A load takes the variant this machine's hardware tier picks (int8 on most
-machines), or the one named by `CaptionerOptions.QuantizationHint` or a qualifier (`"quality:fp16"`).
+machines), or the one named by `CaptionerOptions.QuantizationHint` or a qualifier (`"basic:fp32"`). The published `fp16` files are not a
+valid model for ONNX Runtime on any provider: a load never picks them and refuses them when named (`NotSupportedException`).
 `LocalCaptioner.GetDownloadSizeBytesAsync(alias, options)` answers what that load will download of the model's files — the
 model's part of a consent screen's figure; `new CaptionerArtifacts(options).GetRemainingDownloadAsync(alias)` adds the
 runtime (`TotalBytes`) — without downloading anything.
@@ -66,6 +67,11 @@ The two are exclusive.
 default 50. Only `basic` (`default` is the same model) reads it — `entry` captions at one level and refuses any other
 value at load (`NotSupportedException`). The reverse holds for `Prompt`: `entry` continues a caption from it, `basic`
 refuses it because its prompt selects a task.
+
+The levels differ in length, not in how much they name, and `Detailed` can be less specific than `Brief`. On 507 photographs of
+plates of food a food was named in 50% of `Brief`, 8% of `Detailed` and 57% of `Paragraph` captions. To learn what is in a
+picture, ask for it: a generator that reads images (`LMSupply.Generator`, [generator.md](generator.md)) answers a question such as
+"list the foods you see", and named the heaviest ingredient on 51% of the same plates, against 21% for `Paragraph`.
 
 You can also use any HuggingFace vision-language model by its full ID:
 
@@ -96,10 +102,10 @@ Console.WriteLine($"Confidence: {result.Confidence:P1}");
 
 ### Conditional captioning
 
-`Prompt` sets the words the caption starts with; the model continues from them:
+`Prompt` sets the words the caption starts with; `entry` continues from them (`default` refuses it):
 
 ```csharp
-await using var captioner = await LocalCaptioner.LoadAsync("default", new CaptionerOptions { Prompt = "a painting of" });
+await using var captioner = await LocalCaptioner.LoadAsync("entry", new CaptionerOptions { Prompt = "a painting of" });
 var result = await captioner.CaptionAsync("image.jpg");   // "a painting of a colorful wall with ..."
 Console.WriteLine(result.Caption);
 ```

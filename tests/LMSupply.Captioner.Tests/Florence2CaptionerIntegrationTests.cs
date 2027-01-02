@@ -28,14 +28,14 @@ public sealed class Florence2CaptionerIntegrationTests
     }
 
     [Fact]
-    public async Task Quality_DetailedCaptionIsLongerThanTheBriefOne()
+    public async Task Quality_TheParagraphIsLongerThanTheBriefCaption()
     {
         await using var brief = await LocalCaptioner.LoadAsync("basic", cancellationToken: Ct);
-        await using var detailed = await LocalCaptioner.LoadAsync(
+        await using var paragraph = await LocalCaptioner.LoadAsync(
             "basic", new CaptionerOptions { Detail = CaptionDetail.Paragraph, MaxLength = 150 }, cancellationToken: Ct);
 
         var b = await brief.CaptionAsync(Fixture("fruit-bowl.jpg"), Ct);
-        var d = await detailed.CaptionAsync(Fixture("fruit-bowl.jpg"), Ct);
+        var d = await paragraph.CaptionAsync(Fixture("fruit-bowl.jpg"), Ct);
 
         d.Caption.Length.Should().BeGreaterThan(b.Caption.Length);
     }
@@ -71,10 +71,10 @@ public sealed class Florence2CaptionerIntegrationTests
     [Fact]
     public async Task DownloadSize_MatchesTheVariantTheLoadPicks()
     {
-        var fp16 = await LocalCaptioner.GetDownloadSizeBytesAsync("florence-2-base:fp16", cancellationToken: Ct);
+        var fp32 = await LocalCaptioner.GetDownloadSizeBytesAsync("florence-2-base:fp32", cancellationToken: Ct);
         var int8 = await LocalCaptioner.GetDownloadSizeBytesAsync("basic", new CaptionerOptions { QuantizationHint = "int8" }, Ct);
 
         int8.Should().BeInRange(250_000_000, 300_000_000);
-        fp16.Should().BeGreaterThan(int8);
+        fp32.Should().BeGreaterThan(int8);
     }
 }

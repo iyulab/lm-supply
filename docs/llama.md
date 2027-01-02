@@ -42,6 +42,7 @@ llama-server operates in different modes depending on the use case:
 - **Server output kept for diagnosis**: `LlamaServerProcess.RecentLog` holds the last 200 lines the server wrote (stderr and stdout), still readable after it exits — read it with `ExitCode` when a server dies mid-request; `Info.StartupLog` is the complete log up to readiness
 - **Keyed by default**: each launched server requires its own random key (`LlamaServerProcess.ApiKey`, passed through the environment, never the command line) and every request LMSupply sends carries it, so other processes and users on the same machine cannot call it. A host calling `Info.BaseUrl` with its own client sends `Authorization: Bearer <ApiKey>`; `LlamaServerConfig.RequireApiKey = false` turns it off
 - **A dead server is named in the failure**: a request that fails because the server exited throws `InferenceBackendExitedException` (`ExitCode`, `RecentLog`) instead of a bare transport error
+- **A server that cannot compute is replaced**: after `Compute error.` (`InferenceBackendException`; most often another process took the GPU's memory) the next call on the model stops the server and starts a new one, as it does for a server that exited
 
 ## Supported Backends
 

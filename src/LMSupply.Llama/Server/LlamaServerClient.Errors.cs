@@ -120,6 +120,13 @@ public sealed partial class LlamaServerClient
     [GeneratedRegex(@"input \((?<tokens>\d+) tokens\) is too large to process(?:.*?current batch size: (?<batch>\d+))?", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex PhysicalBatchOverflow();
 
+    /// <summary>
+    /// Whether the server says it could not compute the request. Only its own words for that count: another 5xx (a chat
+    /// template that throws, a server still loading) is about the request or the moment, and a new server would not help.
+    /// </summary>
+    internal static bool IsComputeFailure(InferenceBackendException failure) =>
+        (int)failure.StatusCode >= 500 && failure.ResponseBody.Contains("Compute error", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsContextOverflowError(string errorBody)
     {
         // llama-server returns errors like:

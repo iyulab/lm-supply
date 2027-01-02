@@ -186,6 +186,14 @@ public sealed class LlamaServerPool : IAsyncDisposable
                 key, serverProcess, client, config.ModelPath, backend, config.ContextSize, config.Mode, config.LaunchIdentity);
             newPooledServer.TryLease();
 
+            // One that is still up (it failed to compute, and another model holds it) keeps its place in the pool, so that
+            // it is stopped when that model lets go of it or the pool ends.
+            if (_servers.TryRemove(key, out var replaced))
+            {
+                replaced.SetAside();
+                _servers[replaced.Key] = replaced;
+            }
+
             _servers[key] = newPooledServer;
 
             return new ServerLease(newPooledServer, this, config.RequestTimeout);
@@ -234,11 +242,14 @@ public sealed class LlamaServerPool : IAsyncDisposable
         string ModelPath, LlamaServerBackend Backend, ServerMode Mode, int ContextSize, bool IsAlive, string? LaunchIdentity = null);
 
     /// <summary>
-    /// Returns a server to the pool.
+    /// Returns a server to the pool. One that can no longer compute is stopped as soon as nothing uses it, rather than kept
+    /// for the next load: it holds memory and serves nobody.
     /// </summary>
-    internal static void Release(PooledServer server)
+    internal async ValueTask ReleaseAsync(PooledServer server)
     {
         server.Release();
+        if (server.Server.HasFailedToCompute)
+            await TryRetireAsync(server).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -329,8 +340,9 @@ public sealed class LlamaServerPool : IAsyncDisposable
         var now = DateTimeOffset.UtcNow;
         await ReleaseIdleAsync(s => (now - s.LastUsed) > Options.IdleTimeout).ConfigureAwait(false);
 
-        // Also remove dead servers
-        var deadServers = _servers.Values.Where(s => !s.IsAlive).ToList();
+        // Also remove dead servers. One that is up but failed to compute is not dead: a request may still be running on it,
+        // and it is stopped when its last lease is released.
+        var deadServers = _servers.Values.Where(s => !s.Server.IsRunning).ToList();
         foreach (var server in deadServers)
         {
             if (_servers.TryRemove(new KeyValuePair<string, PooledServer>(server.Key, server)))
@@ -433,7 +445,7 @@ internal sealed class PooledServer : IAsyncDisposable
     private readonly LeaseGate _leases = new();
     private bool _disposed;
 
-    public string Key { get; }
+    public string Key { get; private set; }
     public LlamaServerProcess Server { get; }
     public LlamaServerClient Client { get; }
     public string ModelPath { get; }
@@ -443,7 +455,7 @@ internal sealed class PooledServer : IAsyncDisposable
     public string? LaunchIdentity { get; }
     public DateTimeOffset LastUsed { get; private set; }
 
-    public bool IsAlive => !_disposed && Server.IsRunning;
+    public bool IsAlive => !_disposed && Server is { IsRunning: true, HasFailedToCompute: false };
     public bool IsInUse => _leases.IsHeld;
 
     public PooledServer(
@@ -469,7 +481,7 @@ internal sealed class PooledServer : IAsyncDisposable
 
     public bool TryLease()
     {
-        if (_disposed || !Server.IsRunning)
+        if (!IsAlive)
             return false;
 
         if (!_leases.TryAcquire())
@@ -484,6 +496,9 @@ internal sealed class PooledServer : IAsyncDisposable
     /// <see langword="false"/> when it is in use (or already retired).
     /// </summary>
     public bool TryRetire() => _leases.TryRetire();
+
+    /// <summary>Gives up the key to a new server; the pool keeps this one under another until its last lease is gone.</summary>
+    public void SetAside() => Key = $"{Key}|aside {Guid.NewGuid():N}";
 
     public void Release()
     {
@@ -545,8 +560,7 @@ public sealed class ServerLease : IAsyncDisposable
             return ValueTask.CompletedTask;
 
         _disposed = true;
-        LlamaServerPool.Release(_server);
-        return ValueTask.CompletedTask;
+        return _pool.ReleaseAsync(_server);
     }
 }
 

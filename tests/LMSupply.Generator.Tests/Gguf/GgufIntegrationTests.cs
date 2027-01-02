@@ -59,6 +59,29 @@ public class GgufIntegrationTests
     }
 
     /// <summary>
+    /// A server that is up but reported a failed computation is stopped and replaced on the next call.
+    /// </summary>
+    [Fact]
+    public async Task AServerThatFailedToCompute_IsReplacedOnTheNextCall()
+    {
+        var options = new GeneratorOptions { MaxContextLength = 1280 }; // a context of its own, so no other test shares the server
+        await using var model = await LocalGenerator.LoadAsync("gguf:entry", options, cancellationToken: TestContext.Current.CancellationToken);
+        var generation = new GenerationOptions { MaxTokens = 5 };
+        await model.GenerateCompleteAsync("Hello", generation, TestContext.Current.CancellationToken);
+
+        var lease = ((LMSupply.Generator.Internal.Llama.LlamaServerGeneratorModel)model).CurrentLease;
+        var failed = lease.Server;
+        var processId = failed.Info!.ProcessId;
+        failed.MarkFailedToCompute();
+
+        (await model.GenerateCompleteAsync("Hello", generation, TestContext.Current.CancellationToken)).Should().NotBeEmpty();
+
+        var now = ((LMSupply.Generator.Internal.Llama.LlamaServerGeneratorModel)model).CurrentLease.Server;
+        now.Info!.ProcessId.Should().NotBe(processId);
+        failed.IsRunning.Should().BeFalse("it is stopped, not left holding memory");
+    }
+
+    /// <summary>
     /// A raw prompt completion reports why it ended: <c>"length"</c> when it stopped at MaxTokens,
     /// <c>"stop"</c> when a stop sequence ended it (llama-server's <c>stop_type</c> = limit / word).
     /// </summary>

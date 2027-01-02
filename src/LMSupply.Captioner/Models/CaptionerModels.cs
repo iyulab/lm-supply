@@ -1,3 +1,4 @@
+using LMSupply.Core.Download;
 using LMSupply.Vision;
 
 namespace LMSupply.Captioner.Models;
@@ -64,6 +65,9 @@ public static class CaptionerModels
         Architecture = CaptionerArchitecture.Florence2,
         DecoderStartTokenId = 2,
         HasQuantizationVariants = true,
+        // decoder_model_merged_fp16.onnx is an invalid graph («Subgraph output (logits) is an outer scope value»), on the
+        // CPU and on a GPU alike.
+        UnloadableVariants = [Quantization.Fp16],
         Description = "Florence-2 base, names everyday subjects; brief, detailed or paragraph captions"
     };
 

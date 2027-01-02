@@ -295,6 +295,11 @@ public class InferenceTimeoutException : InferenceException
 /// response body so callers can see what the backend itself reported instead of a generic
 /// HTTP status message.
 /// </summary>
+/// <remarks>
+/// When llama-server reports that it could not compute (<c>Compute error.</c>, most often because another process took the
+/// device's memory), the next request on the same model starts a new server, as after
+/// <see cref="InferenceBackendExitedException"/>.
+/// </remarks>
 public class InferenceBackendException : InferenceException
 {
     /// <summary>

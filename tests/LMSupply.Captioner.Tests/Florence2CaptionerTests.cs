@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using LMSupply.Core.Download;
 using LMSupply.Captioner.Inference;
 using LMSupply.Captioner.Models;
 
@@ -41,7 +42,6 @@ public sealed class Florence2CaptionerTests : IDisposable
     }
 
     [Theory]
-    [InlineData("fp16", "_fp16")]
     [InlineData("int8", "_quantized")]
     [InlineData("q4", "_q4")]
     [InlineData("fp32", "")]
@@ -52,6 +52,35 @@ public sealed class Florence2CaptionerTests : IDisposable
         LocalCaptioner.SelectVariantSuffix(model, new CaptionerOptions { QuantizationHint = hint }).Should().Be(suffix);
         LocalCaptioner.OnnxFiles(model, suffix).Should().Equal(
             $"vision_encoder{suffix}.onnx", $"embed_tokens{suffix}.onnx", $"encoder_model{suffix}.onnx", $"decoder_model_merged{suffix}.onnx");
+    }
+
+    [Theory]
+    [InlineData("basic:fp16")]
+    [InlineData("florence-2-base:half")]
+    public async Task TheFp16Variant_IsRefusedByName_BeforeAnythingIsDownloaded(string id)
+    {
+        // The published fp16 decoder is not a valid graph: ONNX Runtime refuses it on every provider.
+        var options = new CaptionerOptions { CacheDirectory = _dir, DisableAutoDownload = true };
+
+        var load = () => LocalCaptioner.LoadAsync(id, options, cancellationToken: Ct);
+
+        await load.Should().ThrowAsync<NotSupportedException>().WithMessage("*int8*fp32*");
+    }
+
+    [Theory]
+    [InlineData(ExecutionProvider.Auto)]
+    [InlineData(ExecutionProvider.Cuda)]
+    [InlineData(ExecutionProvider.Cpu)]
+    public void WithoutAHint_TheFp16VariantIsNeverPicked(ExecutionProvider provider)
+    {
+        var onlyFp16Loads = CaptionerModels.Florence2Base with
+        {
+            UnloadableVariants = [Quantization.Default, Quantization.Quant8, Quantization.Quant4]
+        };
+
+        LocalCaptioner.SelectVariantSuffix(CaptionerModels.Florence2Base, new CaptionerOptions { Provider = provider }).Should().NotBe("_fp16");
+        LocalCaptioner.SelectVariantSuffix(onlyFp16Loads, new CaptionerOptions { Provider = provider })
+            .Should().Be("_fp16", "the list rules variants out, whatever this machine's tier prefers");
     }
 
     [Fact]

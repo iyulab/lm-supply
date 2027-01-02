@@ -55,10 +55,23 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
     /// <summary>
     /// Gets whether the server is running.
     /// </summary>
-    public bool IsRunning => _process is { HasExited: false };
+    public bool IsRunning => !_disposed && _process is { HasExited: false };
+
+    /// <summary>
+    /// Whether the server answered a request with a failed computation (<c>Compute error.</c>), which llama-server reports
+    /// when the device cannot run the model any more, most often because another process took its memory. Such a server
+    /// stays up and tends to fail every later request the same way, so a model replaces it on its next call like one that exited.
+    /// </summary>
+    internal bool HasFailedToCompute { get; private set; }
+
+    /// <summary>Records that the server could not compute a request (<see cref="HasFailedToCompute"/>).</summary>
+    internal void MarkFailedToCompute() => HasFailedToCompute = true;
 
     /// <summary>The process exit code once it has exited, else null.</summary>
-    public int? ExitCode => _process is { HasExited: true } exited ? exited.ExitCode : null;
+    public int? ExitCode => _disposed ? _finalExitCode : _process is { HasExited: true } exited ? exited.ExitCode : null;
+
+    // A disposed Process answers nothing, and a model may still ask why its server went away.
+    private int? _finalExitCode;
 
     /// <summary>
     /// The last lines the server wrote (stderr and stdout, at most <see cref="ServerLogTail.DefaultCapacity"/> lines,
@@ -541,6 +554,8 @@ public sealed partial class LlamaServerProcess : IAsyncDisposable
         if (_disposed)
             return;
 
+        // Before it is stopped: the code says how the server ended by itself, not that it was stopped here.
+        _finalExitCode = ExitCode;
         _disposed = true;
 
         await StopAsync();

@@ -4,7 +4,7 @@ namespace LMSupply.Llama.Server;
 
 /// <summary>
 /// Holds a model's server lease and replaces it when the server has exited — killed, crashed, or out of memory because
-/// another process took it — so the call that saw it die fails but the next one works. A model that kept its first
+/// another process took it — or can no longer compute, so the call that saw it fail fails but the next one works. A model that kept its first
 /// lease failed every later call on the dead port with "connection refused" and never said the server was gone.
 /// </summary>
 /// <typeparam name="TLease">The lease; generic so the replacement rule can be tested without a real server.</typeparam>
@@ -21,7 +21,7 @@ internal sealed class RestartingLease<TLease> : IAsyncDisposable
 
     /// <param name="initial">The lease the model was loaded with.</param>
     /// <param name="relet">Leases a new server with the configuration the model was loaded with.</param>
-    /// <param name="isAlive">Whether a lease's server is still running.</param>
+    /// <param name="isAlive">Whether a lease's server can still serve.</param>
     /// <param name="describeDeath">What to say about a dead lease's server (exit code, last output).</param>
     /// <param name="label">Who holds the lease, for the warning (e.g. <c>LlamaServerEmbeddingModel 'bge-m3'</c>).</param>
     public RestartingLease(
@@ -56,11 +56,12 @@ internal sealed class RestartingLease<TLease> : IAsyncDisposable
             if (_isAlive(lease))
                 return lease;
 
-            Trace.TraceWarning($"[{_label}] llama-server is no longer running ({_describeDeath(lease)}); starting a new one.");
+            Trace.TraceWarning($"[{_label}] llama-server can no longer serve ({_describeDeath(lease)}); starting a new one.");
 
+            // Released first: a server that is up but cannot compute still holds the memory the new one needs.
+            await lease.DisposeAsync().ConfigureAwait(false);
             var replacement = await _relet(cancellationToken).ConfigureAwait(false);
             Volatile.Write(ref _current, replacement);
-            await lease.DisposeAsync().ConfigureAwait(false);
             return replacement;
         }
         finally
@@ -86,7 +87,7 @@ internal static class RestartingServerLease
         ServerLease initial,
         Func<CancellationToken, Task<ServerLease>> relet,
         string label) =>
-        new(initial, relet, static lease => lease.Server.IsRunning, DescribeDeath, label);
+        new(initial, relet, static lease => lease.Server is { IsRunning: true, HasFailedToCompute: false }, DescribeDeath, label);
 
     internal static string DescribeDeath(ServerLease lease)
     {
@@ -94,7 +95,7 @@ internal static class RestartingServerLease
         var lastLines = lease.Server.RecentLog
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .TakeLast(20);
-        return $"exit code {exitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}; its last output:" +
-               $"{Environment.NewLine}{string.Join(Environment.NewLine, lastLines)}";
+        var cause = lease.Server.IsRunning ? "it could not compute a request" : $"exit code {exitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}";
+        return $"{cause}; its last output:{Environment.NewLine}{string.Join(Environment.NewLine, lastLines)}";
     }
 }

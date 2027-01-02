@@ -28,10 +28,10 @@ Console.WriteLine(result.Caption);
 | Model ID | Download | Description |
 |----------|----------|-------------|
 | `entry` | ~1 GB | ViT-GPT2 — fast, one-sentence captions; tends to name a familiar scene rather than the subject |
-| `default` (also `basic`, `florence-2-base`, `auto`) | ~275 MB (int8) · ~545 MB (fp16) · ~1.1 GB (fp32) | Florence-2 base — names the main subjects of everyday photos; brief, detailed or paragraph captions |
+| `default` (also `basic`, `florence-2-base`, `auto`) | ~275 MB (int8) · ~1.1 GB (fp32) | Florence-2 base — names the main subjects of everyday photos; brief, detailed or paragraph captions |
 
 `basic` is published in quantized variants; a load takes the one the hardware tier picks, or the one you name with
-`QuantizationHint` or a qualifier (`"quality:fp16"`). `LocalCaptioner.GetDownloadSizeBytesAsync` answers what a load
+`QuantizationHint` or a qualifier (`"basic:fp32"`). `LocalCaptioner.GetDownloadSizeBytesAsync` answers what a load
 will download, for a consent screen.
 
 ```csharp

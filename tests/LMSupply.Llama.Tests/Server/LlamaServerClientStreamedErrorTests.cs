@@ -44,6 +44,27 @@ public class LlamaServerClientStreamedErrorTests
         ex.Which.Message.Should().Contain("Compute error.");
     }
 
+    [Theory]
+    [InlineData(ComputeError, true)]
+    [InlineData("""{"error":{"code":500,"message":"Value is not callable: null at row 3","type":"server_error"}}""", false)]
+    [InlineData("""{"error":{"code":400,"message":"Compute error.","type":"invalid_request_error"}}""", false)]
+    public async Task Only_a_failed_computation_marks_the_server_for_replacement(string error, bool marked)
+    {
+        var reported = 0;
+        var client = ClientAnswering(Sse(error));
+        client.AttachServerState(() => new LlamaServerClient.ServerState(true, null, ""), () => reported++);
+        var view = client.WithRequestTimeout(TimeSpan.FromSeconds(30)); // what a model's lease holds
+
+        var act = async () =>
+        {
+            await foreach (var _ in view.GenerateChatStreamAsync(Messages, cancellationToken: TestContext.Current.CancellationToken))
+            { }
+        };
+
+        await act.Should().ThrowAsync<InferenceBackendException>();
+        reported.Should().Be(marked ? 1 : 0);
+    }
+
     [Fact]
     public async Task A_failure_after_some_text_is_thrown_after_that_text_was_delivered()
     {

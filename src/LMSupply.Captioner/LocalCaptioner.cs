@@ -426,10 +426,16 @@ public static class LocalCaptioner
         if (!modelInfo.HasQuantizationVariants)
             return "";
 
-        var preferences = hint is not null
-            ? ModelPreferences.ForQuantizationHint(hint)
-            : ModelPreferences.ForProvider(provider);
-        return SuffixFor(preferences.QuantizationPriority[0]);
+        if (hint is null)
+            return SuffixFor(ModelPreferences.ForProvider(provider).QuantizationPriority
+                .First(q => !modelInfo.UnloadableVariants.Contains(q)));
+
+        var asked = ModelPreferences.ForQuantizationHint(hint).QuantizationPriority[0];
+        if (modelInfo.UnloadableVariants.Contains(asked))
+            throw new NotSupportedException(
+                $"The '{hint}' variant of model '{modelInfo.AliasName}' cannot be loaded: ONNX Runtime refuses the published file as an " +
+                "invalid model, on the CPU and on a GPU. Use 'int8' (smallest), 'fp32' (full precision), or leave QuantizationHint unset.");
+        return SuffixFor(asked);
     }
 
     private static string SuffixFor(Quantization quantization) => quantization switch
@@ -519,7 +525,8 @@ public static class LocalCaptioner
 
         // Florence-2: the four graphs, at the variant the options prefer when several are present.
         var florence = CaptionerModels.Florence2Base;
-        var preferred = SelectVariantSuffix(florence, options);
+        // What is on disk may be another export, so a variant the registered repository has broken is not ruled out here.
+        var preferred = SelectVariantSuffix(florence with { UnloadableVariants = [] }, options);
         foreach (var suffix in new[] { preferred, "", "_fp16", "_quantized", "_q4" }.Distinct())
         {
             if (hasVocab && OnnxFiles(florence, suffix).All(f => File.Exists(Path.Combine(onnxDir, f))))
