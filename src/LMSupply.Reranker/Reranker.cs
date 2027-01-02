@@ -185,7 +185,8 @@ public sealed class Reranker : IRerankerModel, IDisposable
         // Each batch runs under its own inference bound (a cold GPU kernel init that hangs is
         // recovered by falling back to the next provider and retrying that batch once), so the
         // bound scales with one batch's work rather than with the caller's document count.
-        foreach (var indexes in PairBatches.Split(pairs.ConvertAll(pair => pair.Length), _options.BatchSize))
+        var maxPadded = state.Inference.IsGpuActive ? double.PositiveInfinity : PairBatches.MaxPaddedOnCpu;
+        foreach (var indexes in PairBatches.Split(pairs.ConvertAll(pair => pair.Length), _options.BatchSize, maxPadded))
         {
             cancellationToken.ThrowIfCancellationRequested();
 

@@ -43,8 +43,8 @@ public static class LocalReranker
     /// </summary>
     /// <remarks>
     /// <c>multilingual-fast</c> is the quantized build of the model behind <c>multilingual</c>
-    /// (bge-reranker-v2-m3): the same ranking at about a fifth of the download and a fraction of the CPU
-    /// latency, at the price of running a llama-server process. <c>multilingual</c> and <c>auto</c> keep
+    /// (bge-reranker-v2-m3): about a fifth of the download, at the price of running a
+    /// llama-server process. <c>multilingual</c> and <c>auto</c> keep
     /// resolving to ONNX, so a caller that did not ask for llama-server never gets one.
     /// </remarks>
     internal static readonly IReadOnlyDictionary<string, GgufAlias> GgufAliases =
@@ -207,7 +207,7 @@ public static class LocalReranker
         target = followed ? userTarget! : baseId;
 
         // `auto` on a Medium host: the GGUF build of the multilingual model when a llama-server binary is
-        // already cached (a fifth of the download, a fraction of the CPU latency, every language); the
+        // already cached (a fifth of the download, every language); the
         // ONNX `balanced` model otherwise, so `auto` never fetches a server binary on its own.
         if (string.Equals(target, "auto", StringComparison.OrdinalIgnoreCase))
         {

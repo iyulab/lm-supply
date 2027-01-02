@@ -41,7 +41,7 @@ public sealed class RerankerOptions : LMSupplyOptionsBase
     /// <summary>
     /// Gets or sets how many documents an ONNX model scores at once, counted in inputs of up to 512 tokens. Longer ones are scored
     /// fewer at a time, so that a batch takes no more memory; one that alone takes more is scored alone.
-    /// Larger values are faster but use more memory.
+    /// Larger values are faster on an accelerator but use more memory. On the CPU only inputs of similar length are scored together.
     /// <para>Default: 32</para>
     /// </summary>
     public int BatchSize { get; set; } = 32;

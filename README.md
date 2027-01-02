@@ -452,7 +452,7 @@ GGUF models are auto-detected by `-GGUF` or `_gguf` in repo name, or `.gguf` fil
 
 ### Reranker (GGUF via llama-server)
 
-The alias `multilingual-fast` loads bge-reranker-v2-m3 as a Q4_K_M GGUF (~440MB instead of ~2.3GB, and a fraction of the CPU latency).
+The alias `multilingual-fast` loads bge-reranker-v2-m3 as a Q4_K_M GGUF (~440MB instead of ~2.3GB).
 
 GGUF reranker models are auto-detected by `-GGUF` or `_gguf` in repo name.
 

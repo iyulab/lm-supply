@@ -24,6 +24,10 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Changed
 
+- **On the CPU, an ONNX reranker scores only inputs of similar length together.** A short passage used to be padded to the longest one of its batch, and the CPU worked through the padding as well. Passages of mixed length are now scored faster, with the same scores from the models the aliases name. A quantized (int8) file scores each input a little differently depending on what it is batched with, so its scores can move. Accelerators batch as before.
+
+- The documentation no longer says that `multilingual-fast` takes a fraction of the CPU latency of `multilingual`. That was never measured; what is smaller is the download.
+
 - **Breaking: `IsModelDownloadedAsync` throws `UnknownModelException` for such a name.** Captioner, Decider, Detector, Embedder, Generator, Reranker, Segmenter and Transcriber answered `false`, which reads as "offer the download"; Synthesizer, ImageGenerator and Translator already threw. `IsAvailableOfflineAsync` of the artifacts types follows it. Migration: catch it, or check the name against `GetAvailableModels()` first.
 - **Breaking: loading an unregistered `gguf:` alias throws `UnknownModelException`**, which is not an `ArgumentException` as before. Migration: catch the new type.
 

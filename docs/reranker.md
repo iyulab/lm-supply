@@ -64,7 +64,7 @@ Output:
 | `balanced` | BAAI/bge-reranker-base | 512 | ~1.1GB | English, Chinese | Higher accuracy than `default` |
 | `advanced` | BAAI/bge-reranker-large | 512 | ~2.2GB | English, Chinese | Highest accuracy (graph + external weights) |
 | `multilingual` | onnx-community/bge-reranker-v2-m3-ONNX | 8192 | ~2.3GB | 100+ languages | Long context (ONNX export of BAAI/bge-reranker-v2-m3) |
-| `multilingual-fast` | gguf:gpustack/bge-reranker-v2-m3-GGUF (Q4_K_M) | 8192 | ~440MB | 100+ languages | The same model, quantized, served by llama-server: a fraction of the download and of the CPU latency |
+| `multilingual-fast` | gguf:gpustack/bge-reranker-v2-m3-GGUF (Q4_K_M) | 8192 | ~440MB | 100+ languages | The same model, quantized, served by llama-server: a fraction of the download |
 | `auto` | by hardware tier | | | | Low → `default` (English-only), Medium → `multilingual-fast` when a llama-server binary is already cached, otherwise `balanced`; High/Ultra → `multilingual` |
 
 > **Non-English queries.** `default`, `entry` and `ms-marco-l12` are English-only cross-encoders: over a Korean query they
@@ -355,7 +355,7 @@ if (info != null)
 ## Performance Tips
 
 1. **Limit candidate count** - Reranking is slower than embedding retrieval; use it on top ~20-100 candidates
-2. **Adjust batch size** - Larger batches are faster but use more memory
+2. **Adjust batch size** - On an accelerator, larger batches are faster but use more memory. On the CPU only inputs of similar length are scored together
 3. **Use GPU acceleration** - Install ONNX Runtime GPU package for significant speedup
 4. **Choose the right model**:
    - `entry` for latency-critical applications

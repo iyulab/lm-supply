@@ -30,6 +30,19 @@ public class PairBatchesTests
     }
 
     [Fact]
+    public void OnTheCpu_ABatchHoldsLittlePadding_AndInputsOfOneLengthStayTogether()
+    {
+        var random = new Random(7);
+        int[] lengths = [.. Enumerable.Range(0, 100).Select(_ => random.Next(20, 500))];
+
+        var batches = PairBatches.Split(lengths, 32, PairBatches.MaxPaddedOnCpu);
+
+        batches.Should().OnlyContain(b => b.Length * b.Max(i => lengths[i]) <= 1.1 * b.Sum(i => lengths[i]));
+        batches.SelectMany(b => b).Order().Should().Equal(Enumerable.Range(0, 100));
+        PairBatches.Split([.. Enumerable.Repeat(300, 40)], 32, PairBatches.MaxPaddedOnCpu).Select(b => b.Length).Should().Equal(32, 8);
+    }
+
+    [Fact]
     public void EveryInput_IsInOneBatch()
     {
         var random = new Random(7);
