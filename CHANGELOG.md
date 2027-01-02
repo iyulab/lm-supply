@@ -6,6 +6,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ## [Unreleased]
 
+## [0.149.0] - 2027-01-02
+
 ### Added
 
 - **`UnknownModelException` tells a name that stands for no model from a model that is not downloaded yet.** It derives from `ModelNotFoundException`, so a handler for that still catches it; `Replacement` is the name that took a retired alias's place, and `RetirementNote` says it in a sentence, also where no single name did. Every loader and download query throws it for a name that is no alias, no repository id and no local file. The generator is the exception for a name without a prefix: such a name may be a Hugging Face repository without an organization (`gpt2`), so `IsModelDownloadedAsync` answers `false` for it.
