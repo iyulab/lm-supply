@@ -144,9 +144,10 @@ public sealed class LocalGeneratorIsModelDownloadedTests : IDisposable
     }
 
     [Fact]
-    public async Task UnregisteredGgufPrefix_IsFalse()
+    public async Task UnregisteredGgufPrefix_IsAnUnknownName()
     {
-        (await LocalGenerator.IsModelDownloadedAsync("gguf:not-a-registered-alias", Options(), cancellationToken: TestContext.Current.CancellationToken)).Should().BeFalse();
+        await Assert.ThrowsAsync<LMSupply.Exceptions.UnknownModelException>(
+            () => LocalGenerator.IsModelDownloadedAsync("gguf:not-a-registered-alias", Options(), cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]

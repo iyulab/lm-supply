@@ -162,6 +162,7 @@ public static class LocalImageGenerator
     /// length the repository lists, or the model is on local disk. Makes no network request; never errs toward
     /// <see langword="true"/>.
     /// </summary>
+    /// <exception cref="UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static async Task<bool> IsModelDownloadedAsync(
         string modelIdOrPath, ImageGeneratorOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -175,7 +176,7 @@ public static class LocalImageGenerator
         {
             return (await PlanAsync(repoId, resolved, cancellationToken)).GetRemainingBytes(CacheDirectory(resolved)) == 0;
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             return false;
         }

@@ -65,6 +65,41 @@ public class ModelNotFoundException : LMSupplyException
 }
 
 /// <summary>
+/// Exception thrown when a name stands for no model: the catalog does not have it (or retired it), and it is neither a
+/// repository id nor an existing local file. A download cannot help; the name has to change. A model the catalog does
+/// have, but the cache does not, or a local model file that is missing, is a plain <see cref="ModelNotFoundException"/>.
+/// </summary>
+public partial class UnknownModelException : ModelNotFoundException
+{
+    /// <summary>
+    /// Gets the name to use instead, when the catalog retired this one and a single name took its place; otherwise
+    /// <see langword="null"/>. It loads as it is.
+    /// </summary>
+    public string? Replacement { get; }
+
+    /// <summary>
+    /// Gets the sentence that says what replaced the name, when the catalog retired it; otherwise <see langword="null"/>.
+    /// </summary>
+    public string? RetirementNote { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="UnknownModelException"/> class.
+    /// </summary>
+    /// <param name="message">The message that describes the error.</param>
+    /// <param name="modelId">The name that stands for no model.</param>
+    /// <param name="retirementNote">The sentence that says what replaced the name, when it was retired: «it is now 'name'».</param>
+    public UnknownModelException(string message, string? modelId = null, string? retirementNote = null) : base(message, modelId)
+    {
+        RetirementNote = retirementNote;
+        Replacement = retirementNote is not null && SuccessorName().Match(retirementNote) is { Success: true } match ? match.Groups[1].Value : null;
+    }
+
+    // The registries write every note themselves, so its form is ours.
+    [System.Text.RegularExpressions.GeneratedRegex(@"\bit is now (?:the voice )?'([^']+)'")]
+    private static partial System.Text.RegularExpressions.Regex SuccessorName();
+}
+
+/// <summary>
 /// Exception thrown when model loading fails (e.g., ONNX session creation error).
 /// </summary>
 public class ModelLoadException : LMSupplyException

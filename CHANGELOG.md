@@ -8,6 +8,8 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 
 ### Added
 
+- **`UnknownModelException` tells a name that stands for no model from a model that is not downloaded yet.** It derives from `ModelNotFoundException`, so a handler for that still catches it; `Replacement` is the name that took a retired alias's place, and `RetirementNote` says it in a sentence, also where no single name did. Every loader and download query throws it for a name that is no alias, no repository id and no local file. The generator is the exception for a name without a prefix: such a name may be a Hugging Face repository without an organization (`gpt2`), so `IsModelDownloadedAsync` answers `false` for it.
+
 - **Pose models can look at the person a second time: `DetectorOptions.PoseSecondLook`.** `pose` and `pose-quality` then run once more on the square around the person. On 500 COCO photographs `pose` goes from 53% to 83% of people with OKS above 0.75, and `pose-quality` from 69% to 88%, for twice the inference time. Off by default.
 
 - **`IDetectorModel.DetectInRegionAsync` detects in one region of an image**, with coordinates of the whole image, and `DetectionResult.GetPoseRegion()` gives the region around a person: with the previous frame's region a video gets the better keypoints for one run per frame. **Breaking** for your own `IDetectorModel` implementations: add the three `DetectInRegionAsync` overloads.
@@ -21,6 +23,9 @@ breaking changes, and each one is marked **Breaking** with a migration note.
 - **`InteractiveSegmentationResult.ToMaskPrompt()` hands a result to `RefineAsync` with everything the model predicted**, not only the yes/no mask. `ToMaskPrompt(i)` takes another candidate.
 
 ### Changed
+
+- **Breaking: `IsModelDownloadedAsync` throws `UnknownModelException` for such a name.** Captioner, Decider, Detector, Embedder, Generator, Reranker, Segmenter and Transcriber answered `false`, which reads as "offer the download"; Synthesizer, ImageGenerator and Translator already threw. `IsAvailableOfflineAsync` of the artifacts types follows it. Migration: catch it, or check the name against `GetAvailableModels()` first.
+- **Breaking: loading an unregistered `gguf:` alias throws `UnknownModelException`**, which is not an `ArgumentException` as before. Migration: catch the new type.
 
 - **Breaking by observation: the `korean` voice is much easier to understand.** The built-in phonemizer wrote symbols that were not the ones the voice was trained on. By the transcripts of Whisper Large V3 Turbo over 35 sentences, the character error rate fell from 8.0% to 1.1% for prose and from 19.0% to 6.7% for sentences with numbers, level with the same voice reading eSpeak NG's own phonemes. `SynthesisResult.Phonemes` holds other symbols than before for Korean text; nothing else needs a change.
 

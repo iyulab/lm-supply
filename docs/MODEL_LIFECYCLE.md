@@ -334,9 +334,14 @@ try
     await using var model = await LocalEmbedder.LoadAsync("default");
     var result = await model.EmbedAsync(text);
 }
+catch (UnknownModelException ex)
+{
+    // The name stands for no model: a typo, or a retired alias (Replacement is the name to use instead)
+    Console.WriteLine($"Unknown model: {ex.ModelId}. {ex.RetirementNote}");
+}
 catch (ModelNotFoundException ex)
 {
-    // Model not found in registry or HuggingFace
+    // The repository or a file is not there, or it is not cached and downloads are disabled
     Console.WriteLine($"Model not found: {ex.ModelId}");
 }
 catch (ModelLoadException ex)

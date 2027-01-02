@@ -118,12 +118,12 @@ public static class LocalCaptioner
         }
         else
         {
-            throw new ModelNotFoundException(
+            throw new UnknownModelException(
                 $"Unknown model '{modelIdOrPath}'. {(CaptionerModelRegistry.Default.DescribeRetiredAlias(modelIdOrPath) is { } retired ? retired + " " : "")}" +
                 "Use a known model ID (e.g., 'default', 'entry'), " +
                 "a HuggingFace repo ID (e.g., 'Xenova/vit-gpt2-image-captioning'), " +
                 "or a local path to a model directory.",
-                modelIdOrPath);
+                modelIdOrPath, CaptionerModelRegistry.Default.DescribeRetiredAlias(modelIdOrPath));
         }
 
         // Create the appropriate captioner based on model type
@@ -197,6 +197,7 @@ public static class LocalCaptioner
     /// <param name="modelIdOrPath">Anything <see cref="LoadAsync"/> accepts; a <c>:variant</c> qualifier is honoured.</param>
     /// <param name="options">The options the load will use; not modified.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static async Task<bool> IsModelDownloadedAsync(
         string modelIdOrPath,
         CaptionerOptions? options = null,
@@ -213,7 +214,7 @@ public static class LocalCaptioner
         {
             plans = await PlanDownloadsAsync(modelIdOrPath, options, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             return false;
         }
@@ -258,11 +259,11 @@ public static class LocalCaptioner
             return;
         }
 
-        throw new ModelNotFoundException(
+        throw new UnknownModelException(
             $"Unknown model '{baseId}'. {(CaptionerModelRegistry.Default.DescribeRetiredAlias(baseId) is { } retired ? retired + " " : "")}" +
             "Use a known model ID (e.g., 'default', 'entry'), a HuggingFace repo ID, " +
             "or a local path to a model directory.",
-            baseId);
+            baseId, CaptionerModelRegistry.Default.DescribeRetiredAlias(baseId));
     }
 
     /// <summary>
@@ -348,11 +349,11 @@ public static class LocalCaptioner
             return [plan];
         }
 
-        throw new ModelNotFoundException(
+        throw new UnknownModelException(
             $"Unknown model '{baseId}'. {(CaptionerModelRegistry.Default.DescribeRetiredAlias(baseId) is { } retired ? retired + " " : "")}" +
             "Use a known model ID (e.g., 'default', 'entry'), a HuggingFace repo ID, " +
             "or a local path to a model directory.",
-            baseId);
+            baseId, CaptionerModelRegistry.Default.DescribeRetiredAlias(baseId));
     }
 
     /// <summary>

@@ -167,9 +167,11 @@ public sealed class DeciderArtifactsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_name_that_is_neither_a_file_nor_a_repository_is_not_downloaded()
+    public async Task A_name_that_is_neither_a_file_nor_a_repository_is_unknown_and_a_missing_file_is_not_downloaded()
     {
-        (await LocalDecider.IsModelDownloadedAsync("not-a-model", Options(), cancellationToken: TestContext.Current.CancellationToken)).Should().BeFalse();
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<LMSupply.Exceptions.UnknownModelException>(() => LocalDecider.IsModelDownloadedAsync("not-a-model", Options(), cancellationToken: ct));
+        (await LocalDecider.IsModelDownloadedAsync("missing.gguf", Options(), cancellationToken: ct)).Should().BeFalse();
         Directory.Exists(Hub).Should().BeFalse("the check reads the cache only and writes nothing");
     }
 }

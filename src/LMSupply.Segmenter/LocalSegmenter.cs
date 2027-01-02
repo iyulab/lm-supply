@@ -146,6 +146,7 @@ public static class LocalSegmenter
     /// Whether a load with the same id and options would open cached files only: the files it takes are in the cache at the
     /// lengths the repository lists, or the model is on local disk. Makes no network request; never errs toward true.
     /// </summary>
+    /// <exception cref="UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static async Task<bool> IsModelDownloadedAsync(string modelIdOrPath, SegmenterOptions? options = null, CancellationToken cancellationToken = default)
     {
         options = options?.Clone() ?? new SegmenterOptions();
@@ -155,7 +156,7 @@ public static class LocalSegmenter
             return await PlanAsync(modelIdOrPath, options, cancellationToken) is not { Plan: { } plan } planned
                    || plan.GetRemainingBytes(planned.CacheDirectory) == 0;
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             return false;
         }

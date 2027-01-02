@@ -276,7 +276,7 @@ public static class LocalReranker
         }
         else
         {
-            throw new ModelNotFoundException(
+            throw NoSuchModel(
                 $"GGUF reranker model not found: '{modelIdOrPath}'. " +
                 "Provide a local path to a .gguf file or a HuggingFace repo ID " +
                 "(e.g., 'gguf:gpustack/bge-reranker-v2-m3-GGUF').",
@@ -320,6 +320,7 @@ public static class LocalReranker
     /// The options the load will use: provider and quantization hint pick the files, the cache directory where to look.
     /// </param>
     /// <param name="cancellationToken">Cancels the check.</param>
+    /// <exception cref="UnknownModelException">The name stands for no model, so there is nothing to download.</exception>
     public static async Task<bool> IsModelDownloadedAsync(
         string modelIdOrPath,
         RerankerOptions? options = null,
@@ -335,7 +336,7 @@ public static class LocalReranker
             var cacheDir = options.CacheDirectory ?? CacheManager.GetDefaultCacheDirectory();
             return plans.All(p => p.GetRemainingBytes(cacheDir) == 0);
         }
-        catch (Exception ex) when (ex is ModelNotFoundException or ModelDownloadException)
+        catch (Exception ex) when (ex is (ModelNotFoundException and not UnknownModelException) or ModelDownloadException)
         {
             return false;
         }
@@ -421,7 +422,7 @@ public static class LocalReranker
 
             if (!ggufTarget.Contains('/'))
             {
-                throw new ModelNotFoundException(
+                throw NoSuchModel(
                     $"GGUF reranker model not found: '{modelId}'. " +
                     "Provide a local path to a .gguf file or a HuggingFace repo ID " +
                     "(e.g., 'gguf:gpustack/bge-reranker-v2-m3-GGUF').",
@@ -534,7 +535,7 @@ public static class LocalReranker
 
             if (!ggufTarget.Contains('/'))
             {
-                throw new ModelNotFoundException(
+                throw NoSuchModel(
                     $"GGUF reranker model not found: '{modelIdOrPath}'. Provide a local path to a .gguf file or a HuggingFace repo ID.",
                     modelIdOrPath);
             }
@@ -617,4 +618,10 @@ public static class LocalReranker
     {
         return RerankerModelRegistry.Default.GetAvailableModels();
     }
+
+    // A missing local file is a file that is not there; any other name without a repository stands for no model.
+    private static ModelNotFoundException NoSuchModel(string message, string modelIdOrPath) =>
+        modelIdOrPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+            ? new ModelNotFoundException(message, modelIdOrPath)
+            : new UnknownModelException(message, modelIdOrPath);
 }

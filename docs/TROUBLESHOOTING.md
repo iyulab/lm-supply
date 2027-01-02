@@ -47,9 +47,9 @@ ModelNotFoundException: Model 'invalid-model' not found
 ```
 
 **Causes:**
-- Typo in model ID
-- Model not in registry
+- A typo, or an alias that was retired: the exception is an `UnknownModelException`, and its `Replacement` is the name that took a retired alias's place
 - Invalid HuggingFace ID
+- The model is not cached and `DisableAutoDownload` is on
 
 **Solution:**
 ```csharp

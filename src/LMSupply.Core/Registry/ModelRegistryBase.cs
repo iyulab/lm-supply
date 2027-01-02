@@ -179,7 +179,7 @@ public abstract class ModelRegistryBase<TModelInfo> : IModelRegistry<TModelInfo>
         var held = _tiers.Count == 0
             ? "this domain has no ladder"
             : "it holds " + string.Join(", ", _tiers.Keys.Select(t => t.Alias()));
-        throw new ModelNotFoundException(
+        throw new UnknownModelException(
             $"The '{tier.Alias()}' rung holds no model in this domain; {held}.", tier.Alias());
     }
 
@@ -189,7 +189,7 @@ public abstract class ModelRegistryBase<TModelInfo> : IModelRegistry<TModelInfo>
         if (TryResolve(modelIdOrAlias, out var modelInfo))
             return modelInfo!;
 
-        throw new ModelNotFoundException(NotFoundMessage(modelIdOrAlias), modelIdOrAlias);
+        throw new UnknownModelException(NotFoundMessage(modelIdOrAlias), modelIdOrAlias, DescribeRetiredAlias(modelIdOrAlias));
     }
 
     // What the caller does next is to pick one the registry knows, so the message lists them.
